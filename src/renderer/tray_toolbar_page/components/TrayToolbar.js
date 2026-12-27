@@ -169,6 +169,31 @@ const TrayToolbar = ({ initialState }) => {
         return;
       }
 
+      if (eventMatchesAccelerator(event, state.keyBindingToolPen)) {
+        event.preventDefault();
+        setState((prev) => ({ ...prev, activeTool: 'pen', drawingMode: true }));
+        window.electronAPI.invokeSelectTool('pen');
+        return;
+      }
+      if (eventMatchesAccelerator(event, state.keyBindingToolHighlighter)) {
+        event.preventDefault();
+        setState((prev) => ({ ...prev, activeTool: 'highlighter', drawingMode: true }));
+        window.electronAPI.invokeSelectTool('highlighter');
+        return;
+      }
+      if (eventMatchesAccelerator(event, state.keyBindingToolLaser)) {
+        event.preventDefault();
+        setState((prev) => ({ ...prev, activeTool: 'laser', drawingMode: true }));
+        window.electronAPI.invokeSelectTool('laser');
+        return;
+      }
+      if (eventMatchesAccelerator(event, state.keyBindingToolText)) {
+        event.preventDefault();
+        setState((prev) => ({ ...prev, activeTool: 'text', drawingMode: true }));
+        window.electronAPI.invokeSelectTool('text');
+        return;
+      }
+
       const isInputFocused = event.target && ['INPUT', 'TEXTAREA'].includes(event.target.tagName);
       const ctrlOrMeta = event.metaKey || event.ctrlKey;
       const isThicknessIncrease =
@@ -205,7 +230,15 @@ const TrayToolbar = ({ initialState }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [state.keyBindingShowHideToolbar, state.activeWidthIndex, editingColorName]);
+  }, [
+    state.keyBindingShowHideToolbar,
+    state.keyBindingToolPen,
+    state.keyBindingToolHighlighter,
+    state.keyBindingToolLaser,
+    state.keyBindingToolText,
+    state.activeWidthIndex,
+    editingColorName,
+  ]);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -743,7 +776,7 @@ const TrayToolbar = ({ initialState }) => {
             tabIndex={-1}
             className="footer-btn"
             onClick={() => window.electronAPI.invokeOpenAbout()}
-            title="About DrawPen"
+            title="About RebelDraw"
           >
             <FaInfoCircle />
             <span>About</span>
@@ -754,7 +787,7 @@ const TrayToolbar = ({ initialState }) => {
             tabIndex={-1}
             className="footer-btn footer-btn--danger"
             onClick={() => window.electronAPI.invokeQuitApp()}
-            title="Quit DrawPen"
+            title="Quit RebelDraw"
           >
             <FaPowerOff />
             <span>Quit</span>

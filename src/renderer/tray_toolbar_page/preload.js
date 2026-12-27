@@ -1,4 +1,4 @@
-console.log('[DRAWPEN]: Tray toolbar page preloading...');
+console.log('[REBELDRAW]: Tray toolbar page preloading...');
 
 const { contextBridge, ipcRenderer } = require('electron');
 

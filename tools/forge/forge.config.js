@@ -71,11 +71,11 @@ module.exports = {
       name: "@electron-forge/maker-squirrel",
       config: {
         setupIcon: path.join(rootDir, 'assets/build/icon.ico'),
-        iconUrl: 'https://raw.githubusercontent.com/DmytroVasin/DrawPen/main/assets/build/icon.ico',
+        iconUrl: 'https://raw.githubusercontent.com/joeygagliardo/rebeldraw/main/assets/build/icon.ico',
         loadingGif: path.join(rootDir, 'assets/build/loading.gif'),
-        name: 'DrawPen',
-        shortcutName: 'DrawPen',
-        setupExe: 'DrawPen.Setup.exe',
+        name: 'RebelDraw',
+        shortcutName: 'RebelDraw',
+        setupExe: 'RebelDraw.Setup.exe',
         noMsi: true
       }
     },
@@ -85,8 +85,8 @@ module.exports = {
         options: {
           icon: linuxIconPng,
           categories: ['Graphics', 'Utility'],
-          maintainer: "Dmytro Vasin",
-          homepage: 'https://drawpen.app'
+          maintainer: "joeygagliardo",
+          homepage: 'https://github.com/joeygagliardo/rebeldraw'
         }
       }
     },
@@ -96,7 +96,7 @@ module.exports = {
         options: {
           icon: linuxIconPng,
           categories: ['Graphics', 'Utility'],
-          homepage: 'https://drawpen.app'
+          homepage: 'https://github.com/joeygagliardo/rebeldraw'
         }
       }
     },
@@ -105,11 +105,11 @@ module.exports = {
       name: "@electron-forge/maker-rpm",
       config: {
         options: {
-          name: "drawpen-x11",
-          productName: "DrawPen (X11)",
+          name: "rebeldraw-x11",
+          productName: "RebelDraw (X11)",
           icon: linuxIconPng,
           categories: ['Graphics', 'Utility'],
-          homepage: 'https://drawpen.app',
+          homepage: 'https://github.com/joeygagliardo/rebeldraw',
           execArguments: ['--ozone-platform=x11'],
         }
       }
@@ -119,12 +119,12 @@ module.exports = {
       name: "@electron-forge/maker-deb",
       config: {
         options: {
-          name: "drawpen-x11",
-          productName: "DrawPen (X11)",
+          name: "rebeldraw-x11",
+          productName: "RebelDraw (X11)",
           icon: linuxIconPng,
           categories: ['Graphics', 'Utility'],
-          maintainer: "Dmytro Vasin",
-          homepage: 'https://drawpen.app',
+          maintainer: "joeygagliardo",
+          homepage: 'https://github.com/joeygagliardo/rebeldraw',
           desktopTemplate: path.join(rootDir, 'assets/build/desktop-x11.desktop.ejs'),
         }
       }
@@ -194,7 +194,7 @@ module.exports = {
       config: {
         repository: {
           owner: packageJson.author.name,
-          name: packageJson.productName,
+          name: packageJson.name,
         },
         draft: true
       }

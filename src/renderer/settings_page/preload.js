@@ -1,4 +1,4 @@
-console.log('[DRAWPEN]: Settings page preloading...');
+console.log('[REBELDRAW]: Settings page preloading...');
 
 const { contextBridge, ipcRenderer } = require('electron');
 const { platform } = process;

@@ -1,4 +1,4 @@
-console.log('[DRAWPEN]: About Page loading...');
+console.log('[REBELDRAW]: About Page loading...');
 
 const version = window.electronAPI.getVersion();
 

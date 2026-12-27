@@ -1,16 +1,15 @@
 {
-  "name": "drawpen",
-  "productName": "DrawPen",
-  "version": "1.0.03",
-  "description": "DrawPen is a screen annotation tool built with web technology",
-  "appId": "dmytro.vasin.drawpen",
+  "name": "rebeldraw",
+  "productName": "RebelDraw",
+  "version": "1.0.04",
+  "description": "RebelDraw is a screen annotation tool built with web technology",
+  "appId": "joeygagliardo.rebeldraw",
   "author": {
-    "name": "DmytroVasin",
-    "email": "dmytro.vasin@gmail.com"
+    "name": "joeygagliardo"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/DmytroVasin/DrawPen"
+    "url": "https://github.com/joeygagliardo/rebeldraw"
   },
   "private": true,
   "license": "MIT",

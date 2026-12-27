@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-:: DrawPen Windows Build & Packaging Script
+:: RebelDraw Windows Build & Packaging Script
 :: Automates packaging and installer creation for Windows.
 :: Requires Node.js >= 22.13.0 (winget install OpenJS.NodeJS.LTS)
 
@@ -55,7 +55,7 @@ if errorlevel 1 exit /b 1
 call :check_deps
 if errorlevel 1 exit /b 1
 node scripts\sync-version.js
-echo Building Windows installer ^(DrawPen.Setup.exe^) and ZIP...
+echo Building Windows installer ^(RebelDraw.Setup.exe^) and ZIP...
 call npm run make
 if errorlevel 1 (
     echo Error: Installer build failed.
@@ -101,7 +101,7 @@ echo Usage: build.bat [option]
 echo.
 echo Options:
 echo   --local      Build a local, unpacked Windows app in out\ ^(fastest for testing^)
-echo   --exe        Build Windows installer ^(DrawPen.Setup.exe^) and ZIP in out\make\
+echo   --exe        Build Windows installer ^(RebelDraw.Setup.exe^) and ZIP in out\make\
 echo   --clean      Remove the 'out\' and '.webpack\' directories
 echo   --help       Show this help message
 exit /b 0

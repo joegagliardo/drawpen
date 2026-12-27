@@ -19,12 +19,16 @@ const isLinux = process.platform === 'linux'
 const isWin = process.platform === 'win32'
 
 const KEY_SHOW_HIDE_APP = 'CmdOrCtrl+Shift+D'
-const KEY_SHOW_HIDE_TOOLBAR = 'CmdOrCtrl+Shift+T'
+const KEY_SHOW_HIDE_TOOLBAR = 'CmdOrCtrl+Shift+M'
 const KEY_SHOW_HIDE_WHITEBOARD = 'CmdOrCtrl+Shift+W'
 const KEY_SWAP_COLORS = 'CmdOrCtrl+Shift+C'
 const KEY_CLEAR_DESK = 'CmdOrCtrl+Shift+K'
+const KEY_TOOL_PEN = 'CmdOrCtrl+Shift+P'
+const KEY_TOOL_HIGHLIGHTER = 'CmdOrCtrl+Shift+H'
+const KEY_TOOL_LASER = 'CmdOrCtrl+Shift+L'
+const KEY_TOOL_TEXT = 'CmdOrCtrl+Shift+T'
 const KEY_SETTINGS = 'CmdOrCtrl+,'
-const KEY_MAKE_SCREENSHOT = 'CmdOrCtrl+Shift+P'
+const KEY_MAKE_SCREENSHOT = 'CmdOrCtrl+Shift+S'
 const KEY_Q = 'CmdOrCtrl+Q'
 const KEY_NULL = '[NULL]'
 
@@ -131,7 +135,23 @@ const schema = {
     type: 'string',
     default: KEY_CLEAR_DESK
   },
-  shortcuts_migrated_v3: {
+  key_binding_tool_pen: {
+    type: 'string',
+    default: KEY_TOOL_PEN
+  },
+  key_binding_tool_highlighter: {
+    type: 'string',
+    default: KEY_TOOL_HIGHLIGHTER
+  },
+  key_binding_tool_laser: {
+    type: 'string',
+    default: KEY_TOOL_LASER
+  },
+  key_binding_tool_text: {
+    type: 'string',
+    default: KEY_TOOL_TEXT
+  },
+  shortcuts_migrated_v4: {
     type: 'boolean',
     default: false
   },
@@ -195,11 +215,11 @@ const store = new Store({
   schema
 });
 
-if (!store.get('shortcuts_migrated_v3')) {
+if (!store.get('shortcuts_migrated_v4')) {
   if (store.get('key_binding_show_hide_app') === 'CmdOrCtrl+Shift+A') {
     store.set('key_binding_show_hide_app', KEY_SHOW_HIDE_APP);
   }
-  if (store.get('key_binding_show_hide_toolbar') === 'CmdOrCtrl+T') {
+  if (['CmdOrCtrl+T', 'CmdOrCtrl+Shift+T'].includes(store.get('key_binding_show_hide_toolbar'))) {
     store.set('key_binding_show_hide_toolbar', KEY_SHOW_HIDE_TOOLBAR);
   }
   if (store.get('key_binding_show_hide_whiteboard') === 'CmdOrCtrl+E') {
@@ -211,7 +231,7 @@ if (!store.get('shortcuts_migrated_v3')) {
   if (store.get('key_binding_clear_desk') === 'CmdOrCtrl+K') {
     store.set('key_binding_clear_desk', KEY_CLEAR_DESK);
   }
-  store.set('shortcuts_migrated_v3', true);
+  store.set('shortcuts_migrated_v4', true);
 }
 
 store.onDidChange('show_whiteboard', () => {
@@ -337,7 +357,7 @@ function buildContextMenu() {
     },
     { type: 'separator' },
     {
-      label: 'About DrawPen',
+      label: 'About RebelDraw',
       click: showAboutWindow
     },
     {
@@ -355,7 +375,7 @@ function registerTrayActions() {
     tray.setImage(getTrayIconPath())
   })
 
-  tray.setToolTip('DrawPen')
+  tray.setToolTip('RebelDraw')
 
   tray.on('click', (_event, bounds) => {
     toggleTrayToolbar(bounds)
@@ -760,6 +780,10 @@ ipcMain.handle('get_settings', () => {
     key_binding_show_hide_whiteboard: normalizeAcceleratorForUI(store.get('key_binding_show_hide_whiteboard')),
     key_binding_swap_colors: normalizeAcceleratorForUI(store.get('key_binding_swap_colors')),
     key_binding_clear_desk: normalizeAcceleratorForUI(store.get('key_binding_clear_desk')),
+    key_binding_tool_pen: normalizeAcceleratorForUI(store.get('key_binding_tool_pen')),
+    key_binding_tool_highlighter: normalizeAcceleratorForUI(store.get('key_binding_tool_highlighter')),
+    key_binding_tool_laser: normalizeAcceleratorForUI(store.get('key_binding_tool_laser')),
+    key_binding_tool_text: normalizeAcceleratorForUI(store.get('key_binding_tool_text')),
     key_binding_open_settings: normalizeAcceleratorForUI(KEY_SETTINGS),
     key_binding_make_screenshot: normalizeAcceleratorForUI(KEY_MAKE_SCREENSHOT),
   };
@@ -1085,6 +1109,18 @@ ipcMain.handle('get_configuration', () => {
 
     key_binding_clear_desk: normalizeAcceleratorForUI(store.get('key_binding_clear_desk')),
     key_binding_clear_desk_default: normalizeAcceleratorForUI(schema.key_binding_clear_desk.default),
+
+    key_binding_tool_pen: normalizeAcceleratorForUI(store.get('key_binding_tool_pen')),
+    key_binding_tool_pen_default: normalizeAcceleratorForUI(schema.key_binding_tool_pen.default),
+
+    key_binding_tool_highlighter: normalizeAcceleratorForUI(store.get('key_binding_tool_highlighter')),
+    key_binding_tool_highlighter_default: normalizeAcceleratorForUI(schema.key_binding_tool_highlighter.default),
+
+    key_binding_tool_laser: normalizeAcceleratorForUI(store.get('key_binding_tool_laser')),
+    key_binding_tool_laser_default: normalizeAcceleratorForUI(schema.key_binding_tool_laser.default),
+
+    key_binding_tool_text: normalizeAcceleratorForUI(store.get('key_binding_tool_text')),
+    key_binding_tool_text_default: normalizeAcceleratorForUI(schema.key_binding_tool_text.default),
   };
 });
 
@@ -1099,6 +1135,11 @@ ipcMain.handle('can_register_shortcut', async (_event, value) => {
     store.get('key_binding_show_hide_whiteboard'),
     store.get('key_binding_swap_colors'),
     store.get('key_binding_clear_desk'),
+    store.get('key_binding_tool_pen'),
+    store.get('key_binding_tool_highlighter'),
+    store.get('key_binding_tool_laser'),
+    store.get('key_binding_tool_text'),
+    KEY_MAKE_SCREENSHOT,
   ].filter(s => s && s !== KEY_NULL)
 
   if (shortcutsInUse.includes(accelerator)) {
@@ -1328,6 +1369,10 @@ function getTrayToolbarState() {
     showWhiteboard: store.get('show_whiteboard'),
     customColors: store.get('custom_colors') || {},
     keyBindingShowHideToolbar: normalizeAcceleratorForUI(store.get('key_binding_show_hide_toolbar')),
+    keyBindingToolPen: normalizeAcceleratorForUI(store.get('key_binding_tool_pen')),
+    keyBindingToolHighlighter: normalizeAcceleratorForUI(store.get('key_binding_tool_highlighter')),
+    keyBindingToolLaser: normalizeAcceleratorForUI(store.get('key_binding_tool_laser')),
+    keyBindingToolText: normalizeAcceleratorForUI(store.get('key_binding_tool_text')),
   };
 }
 
@@ -1473,7 +1518,7 @@ async function resetApp() {
       buttons: ['Reset', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
-      title: 'Reset DrawPen',
+      title: 'Reset RebelDraw',
       message: 'Reset all settings to defaults?',
       detail: 'This will restore default shortcuts, custom colors, and all preferences to their original values.',
     };
@@ -1497,7 +1542,7 @@ async function resetApp() {
     if (preservedUserId) {
       store.set('user_id', preservedUserId)
     }
-    store.set('shortcuts_migrated_v3', true)
+    store.set('shortcuts_migrated_v4', true)
 
     activeToolState = store.get('tool_bar_active_tool')
 
@@ -1566,7 +1611,7 @@ function screenshotFilename(withUniqSuffix = false) {
   const code = screenshotTimecode4(date);
   const suffix = withUniqSuffix ? `-${Date.now()}` : '';
 
-  return `DRWPN-${yyyy}${mm}${dd}-${code}${suffix}.png`;
+  return `RBLDRW-${yyyy}${mm}${dd}-${code}${suffix}.png`;
 }
 
 function getScreenshotSaveDir() {
@@ -1899,7 +1944,7 @@ function safeRegisterGlobalShortcut(accelerator, callback) {
 
 function setApplicationName() {
   if (isWin) {
-    app.setAppUserModelId('com.squirrel.DrawPen.DrawPen');
+    app.setAppUserModelId('com.squirrel.RebelDraw.RebelDraw');
   }
 }
 
@@ -1996,11 +2041,11 @@ function rawLog(message, ...args) {
 }
 
 process.on('uncaughtException', (error) => {
-  console.log('[DRAWPEN:FATAL] uncaughtException', error)
+  console.log('[REBELDRAW:FATAL] uncaughtException', error)
   app.quit();
 })
 
 process.on('unhandledRejection', (reason) => {
-  console.log('[DRAWPEN:FATAL] unhandledRejection', reason)
+  console.log('[REBELDRAW:FATAL] unhandledRejection', reason)
   app.quit();
 })

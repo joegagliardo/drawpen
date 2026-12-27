@@ -105,6 +105,10 @@ const Application = (settings) => {
   const key_show_hide_whiteboard    = settings.key_binding_show_hide_whiteboard
   const key_swap_colors             = settings.key_binding_swap_colors
   const key_clear_desk              = settings.key_binding_clear_desk
+  const key_tool_pen                = settings.key_binding_tool_pen
+  const key_tool_highlighter        = settings.key_binding_tool_highlighter
+  const key_tool_laser              = settings.key_binding_tool_laser
+  const key_tool_text               = settings.key_binding_tool_text
   const key_binding_open_settings   = settings.key_binding_open_settings
   const key_binding_make_screenshot = settings.key_binding_make_screenshot
 
@@ -341,6 +345,26 @@ const Application = (settings) => {
     if (eventMatches(event, key_clear_desk)) {
       event.preventDefault();
       handleReset();
+      return
+    }
+    if (eventMatches(event, key_tool_pen)) {
+      event.preventDefault();
+      handleChangeTool('pen');
+      return
+    }
+    if (eventMatches(event, key_tool_highlighter)) {
+      event.preventDefault();
+      handleChangeTool('highlighter');
+      return
+    }
+    if (eventMatches(event, key_tool_laser)) {
+      event.preventDefault();
+      handleChangeTool('laser');
+      return
+    }
+    if (eventMatches(event, key_tool_text)) {
+      event.preventDefault();
+      handleChangeTool('text');
       return
     }
     if (eventMatches(event, key_binding_open_settings)) {

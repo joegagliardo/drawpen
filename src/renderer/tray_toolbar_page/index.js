@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import TrayToolbar from './components/TrayToolbar';
 
-console.log('[DRAWPEN]: Tray toolbar page loading...');
+console.log('[REBELDRAW]: Tray toolbar page loading...');
 
 const root = createRoot(document.getElementById('root'));
 

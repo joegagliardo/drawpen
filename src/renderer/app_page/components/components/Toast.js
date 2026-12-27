@@ -4,7 +4,7 @@ import './Toast.scss';
 const Toast = ({ info, handleToastClicked }) => {
   return (
     <div id="toast-block" key={`${info.title}-${info.body}`}>
-      <img src="../assets/icon.png" alt='drawpen' className="toast-icon" />
+      <img src="../assets/icon.png" alt='rebeldraw' className="toast-icon" />
 
       <div className="toast-main">
         <div className="toast-main-title">{info.title}</div>

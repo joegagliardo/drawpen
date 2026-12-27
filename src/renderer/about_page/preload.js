@@ -1,4 +1,4 @@
-console.log('[DRAWPEN]: About Page preloading...');
+console.log('[REBELDRAW]: About Page preloading...');
 
 const { contextBridge, ipcRenderer } = require('electron');
 

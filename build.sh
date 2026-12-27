@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# DrawPen Build & Deployment Script
+# RebelDraw Build & Deployment Script
 # This script automates the packaging and distribution process for macOS.
 # brew install node
 

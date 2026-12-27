@@ -77,6 +77,10 @@ const Settings = (config) => {
   const [showHideWhiteboard, setShowHideWhiteboard] = useState({ accelerator: config.key_binding_show_hide_whiteboard, init: config.key_binding_show_hide_whiteboard_default });
   const [swapColors, setSwapColors]                 = useState({ accelerator: config.key_binding_swap_colors,          init: config.key_binding_swap_colors_default });
   const [clearDesk, setClearDesk]                   = useState({ accelerator: config.key_binding_clear_desk,           init: config.key_binding_clear_desk_default });
+  const [toolPen, setToolPen]                       = useState({ accelerator: config.key_binding_tool_pen,             init: config.key_binding_tool_pen_default });
+  const [toolHighlighter, setToolHighlighter]       = useState({ accelerator: config.key_binding_tool_highlighter,     init: config.key_binding_tool_highlighter_default });
+  const [toolLaser, setToolLaser]                   = useState({ accelerator: config.key_binding_tool_laser,           init: config.key_binding_tool_laser_default });
+  const [toolText, setToolText]                     = useState({ accelerator: config.key_binding_tool_text,            init: config.key_binding_tool_text_default });
 
   const [mainColor, setMainColor]           = useState(config.swap_colors_indexes[0]);
   const [secondaryColor, setSecondaryColor] = useState(config.swap_colors_indexes[1]);
@@ -119,6 +123,18 @@ const Settings = (config) => {
       case 'key_binding_clear_desk':
         setClearDesk({ ...clearDesk, accelerator });
         break;
+      case 'key_binding_tool_pen':
+        setToolPen({ ...toolPen, accelerator });
+        break;
+      case 'key_binding_tool_highlighter':
+        setToolHighlighter({ ...toolHighlighter, accelerator });
+        break;
+      case 'key_binding_tool_laser':
+        setToolLaser({ ...toolLaser, accelerator });
+        break;
+      case 'key_binding_tool_text':
+        setToolText({ ...toolText, accelerator });
+        break;
     }
   };
 
@@ -141,6 +157,18 @@ const Settings = (config) => {
       case 'key_binding_clear_desk':
         setClearDesk({ ...clearDesk, accelerator: clearDesk.init });
         break;
+      case 'key_binding_tool_pen':
+        setToolPen({ ...toolPen, accelerator: toolPen.init });
+        break;
+      case 'key_binding_tool_highlighter':
+        setToolHighlighter({ ...toolHighlighter, accelerator: toolHighlighter.init });
+        break;
+      case 'key_binding_tool_laser':
+        setToolLaser({ ...toolLaser, accelerator: toolLaser.init });
+        break;
+      case 'key_binding_tool_text':
+        setToolText({ ...toolText, accelerator: toolText.init });
+        break;
     }
   };
 
@@ -162,6 +190,18 @@ const Settings = (config) => {
         break;
       case 'key_binding_clear_desk':
         setClearDesk({ ...clearDesk, accelerator: '[NULL]' });
+        break;
+      case 'key_binding_tool_pen':
+        setToolPen({ ...toolPen, accelerator: '[NULL]' });
+        break;
+      case 'key_binding_tool_highlighter':
+        setToolHighlighter({ ...toolHighlighter, accelerator: '[NULL]' });
+        break;
+      case 'key_binding_tool_laser':
+        setToolLaser({ ...toolLaser, accelerator: '[NULL]' });
+        break;
+      case 'key_binding_tool_text':
+        setToolText({ ...toolText, accelerator: '[NULL]' });
         break;
     }
   };
@@ -353,7 +393,7 @@ const Settings = (config) => {
           </div>
 
           <div className="settings-sidebar-version">
-            DrawPen {appVersion}
+            RebelDraw {appVersion}
           </div>
         </div>
       </div>
@@ -417,6 +457,46 @@ const Settings = (config) => {
                   onChange={(acc) => applyShortcut('key_binding_clear_desk', acc)}
                   onReset={() => resetShortcut('key_binding_clear_desk')}
                   onRemove={() => removeShortcut('key_binding_clear_desk')}
+                />
+
+                <ShortcutRow
+                  title="Pen Mode"
+                  description="Switches to the pen drawing tool"
+                  shortcut={toolPen}
+                  onCheck={canRegisterShortcut}
+                  onChange={(acc) => applyShortcut('key_binding_tool_pen', acc)}
+                  onReset={() => resetShortcut('key_binding_tool_pen')}
+                  onRemove={() => removeShortcut('key_binding_tool_pen')}
+                />
+
+                <ShortcutRow
+                  title="Highlighter Mode"
+                  description="Switches to the highlighter tool"
+                  shortcut={toolHighlighter}
+                  onCheck={canRegisterShortcut}
+                  onChange={(acc) => applyShortcut('key_binding_tool_highlighter', acc)}
+                  onReset={() => resetShortcut('key_binding_tool_highlighter')}
+                  onRemove={() => removeShortcut('key_binding_tool_highlighter')}
+                />
+
+                <ShortcutRow
+                  title="Laser Mode"
+                  description="Switches to the laser pointer tool"
+                  shortcut={toolLaser}
+                  onCheck={canRegisterShortcut}
+                  onChange={(acc) => applyShortcut('key_binding_tool_laser', acc)}
+                  onReset={() => resetShortcut('key_binding_tool_laser')}
+                  onRemove={() => removeShortcut('key_binding_tool_laser')}
+                />
+
+                <ShortcutRow
+                  title="Text Mode"
+                  description="Switches to the text tool"
+                  shortcut={toolText}
+                  onCheck={canRegisterShortcut}
+                  onChange={(acc) => applyShortcut('key_binding_tool_text', acc)}
+                  onReset={() => resetShortcut('key_binding_tool_text')}
+                  onRemove={() => removeShortcut('key_binding_tool_text')}
                 />
 
                 <div className="settings-item">

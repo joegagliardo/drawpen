@@ -93,7 +93,7 @@ function main() {
   const isPostCommit = process.argv.includes('--post-commit');
 
   if (isPostCommit) {
-    if (process.env.DRAWPEN_VERSION_AMEND === '1') {
+    if (process.env.REBELDRAW_VERSION_AMEND === '1') {
       return;
     }
 
@@ -123,7 +123,7 @@ function main() {
       {
         cwd: rootDir,
         stdio: 'inherit',
-        env: { ...process.env, DRAWPEN_VERSION_AMEND: '1' },
+        env: { ...process.env, REBELDRAW_VERSION_AMEND: '1' },
       }
     );
     return;
