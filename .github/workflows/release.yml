@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
 
       - run: |
           npm install
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
 
       # - name: Fix Permissions
       #   # Workaround for https://github.com/electron/electron/issues/17972
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
 
       # - name: Install Dependencies
       #   # For some reason cmake.js sometimes skips the build step in CI on Windows in this

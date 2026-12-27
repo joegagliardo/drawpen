@@ -48,12 +48,14 @@ fi
 case "$1" in
     --local)
         check_deps
+        node scripts/sync-version.js
         echo -e "${GREEN}Building local unsigned bundle...${NC}"
         npm run package_no_sign
         echo -e "${GREEN}Build complete! Check the 'out/' directory.${NC}"
         ;;
     --prod)
         check_deps
+        node scripts/sync-version.js
         if [ ! -f ".env" ]; then
             echo -e "${RED}Error: .env file not found. Ensure APPLE_ID, APPLE_PASSWORD, and APPLE_TEAM_ID are set.${NC}"
             exit 1
@@ -64,6 +66,7 @@ case "$1" in
         ;;
     --dmg)
         check_deps
+        node scripts/sync-version.js
         if [ ! -f ".env" ]; then
             echo -e "${RED}Error: .env file not found. DMG builds require signing credentials.${NC}"
             exit 1

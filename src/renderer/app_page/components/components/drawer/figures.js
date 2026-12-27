@@ -626,10 +626,31 @@ const drawRectangleFilledSkeleton = (ctx, pointA, pointB, color, width, isShiftP
   ctx.fill();
 }
 
+export const getLaserColors = (colorIndex, rainbowColorDeg = 0) => {
+  const colorInfo = colorList[colorIndex] || colorList[1];
+
+  if (colorInfo.name === 'color_rainbow') {
+    const color = hslColor(rainbowColorDeg);
+    return { shadowColor: color, fillColor: color, rippleColor: color, isRainbow: true };
+  }
+
+  if (colorInfo.name === 'color_clear') {
+    return { shadowColor: '#FFFFFF', fillColor: '#FFFFFFCC', rippleColor: '#FFFFFF', isRainbow: false };
+  }
+
+  return {
+    shadowColor: colorInfo.color,
+    fillColor: `${colorInfo.color}CC`,
+    rippleColor: colorInfo.color,
+    isRainbow: false,
+  };
+};
+
 export const drawLaser = (ctx, figure) => {
-  const { points, widthIndex } = figure
+  const { points, widthIndex, colorIndex, rainbowColorDeg = 0 } = figure
   const widthInfo = interpolateWidthSettings(widthIndex);
   const [innerWidth, otherWidth] = widthInfo.laser_width;
+  const { shadowColor, fillColor, isRainbow } = getLaserColors(colorIndex, rainbowColorDeg);
 
   const path2DDataOther = getPerfectPath2D(points, {
     size: otherWidth,
@@ -643,9 +664,30 @@ export const drawLaser = (ctx, figure) => {
     start: { taper: true, cap: true },
   });
 
+  let outerFill = fillColor;
+  let glowColor = shadowColor;
+
+  if (isRainbow && points.length >= 2) {
+    const firstPoint = points[0];
+    const lastPoint = points[points.length - 1];
+    const [, hslStops] = hslTextGradientStops(firstPoint, lastPoint, rainbowColorDeg);
+
+    if (hslStops.length > 1) {
+      const gradient = ctx.createLinearGradient(...firstPoint, ...lastPoint);
+      hslStops.forEach((stopColor, index) => {
+        gradient.addColorStop(index / (hslStops.length - 1), stopColor);
+      });
+      outerFill = gradient;
+      glowColor = hslStops[hslStops.length - 1];
+    } else if (hslStops.length === 1) {
+      outerFill = hslStops[0];
+      glowColor = hslStops[0];
+    }
+  }
+
   ctx.shadowBlur = 10;
-  ctx.shadowColor = '#FF2D21';
-  ctx.fillStyle = '#EA3323CC';
+  ctx.shadowColor = glowColor;
+  ctx.fillStyle = outerFill;
 
   ctx.fill(path2DDataOther);
 

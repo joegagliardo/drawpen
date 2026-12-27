@@ -17,7 +17,7 @@ const RippleEffect = ({ rippleEffects }) => {
                 left: `${x}px`,
               }}
             >
-              <span></span>
+              <span style={ripple.color ? { borderColor: ripple.color } : undefined}></span>
             </div>
           );
         })

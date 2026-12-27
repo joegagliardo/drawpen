@@ -72,6 +72,7 @@ const Settings = (config) => {
   const [showHideApp, setShowHideApp]               = useState({ accelerator: config.key_binding_show_hide_app,        init: config.key_binding_show_hide_app_default });
   const [showHideToolbar, setShowHideToolbar]       = useState({ accelerator: config.key_binding_show_hide_toolbar,    init: config.key_binding_show_hide_toolbar_default });
   const [showHideWhiteboard, setShowHideWhiteboard] = useState({ accelerator: config.key_binding_show_hide_whiteboard, init: config.key_binding_show_hide_whiteboard_default });
+  const [swapColors, setSwapColors]                 = useState({ accelerator: config.key_binding_swap_colors,          init: config.key_binding_swap_colors_default });
   const [clearDesk, setClearDesk]                   = useState({ accelerator: config.key_binding_clear_desk,           init: config.key_binding_clear_desk_default });
 
   const [mainColor, setMainColor]           = useState(config.swap_colors_indexes[0]);
@@ -104,6 +105,9 @@ const Settings = (config) => {
       case 'key_binding_show_hide_whiteboard':
         setShowHideWhiteboard({ ...showHideWhiteboard, accelerator });
         break;
+      case 'key_binding_swap_colors':
+        setSwapColors({ ...swapColors, accelerator });
+        break;
       case 'key_binding_clear_desk':
         setClearDesk({ ...clearDesk, accelerator });
         break;
@@ -123,6 +127,9 @@ const Settings = (config) => {
       case 'key_binding_show_hide_whiteboard':
         setShowHideWhiteboard({ ...showHideWhiteboard, accelerator: showHideWhiteboard.init });
         break;
+      case 'key_binding_swap_colors':
+        setSwapColors({ ...swapColors, accelerator: swapColors.init });
+        break;
       case 'key_binding_clear_desk':
         setClearDesk({ ...clearDesk, accelerator: clearDesk.init });
         break;
@@ -141,6 +148,9 @@ const Settings = (config) => {
         break;
       case 'key_binding_show_hide_whiteboard':
         setShowHideWhiteboard({ ...showHideWhiteboard, accelerator: '[NULL]' });
+        break;
+      case 'key_binding_swap_colors':
+        setSwapColors({ ...swapColors, accelerator: '[NULL]' });
         break;
       case 'key_binding_clear_desk':
         setClearDesk({ ...clearDesk, accelerator: '[NULL]' });
@@ -355,6 +365,16 @@ const Settings = (config) => {
                 />
 
                 <ShortcutRow
+                  title="Swap Colors"
+                  description="Switches between the two color swap swatches"
+                  shortcut={swapColors}
+                  onCheck={canRegisterShortcut}
+                  onChange={(acc) => applyShortcut('key_binding_swap_colors', acc)}
+                  onReset={() => resetShortcut('key_binding_swap_colors')}
+                  onRemove={() => removeShortcut('key_binding_swap_colors')}
+                />
+
+                <ShortcutRow
                   title="Clear Desk"
                   description="Clears all drawings from the whiteboard"
                   shortcut={clearDesk}
@@ -367,7 +387,9 @@ const Settings = (config) => {
                 <div className="settings-item">
                   <div className="settings-item-info">
                     <div className="settings-item-title">Color Swap</div>
-                    <div className="settings-item-description">Press X to switch colors</div>
+                    <div className="settings-item-description">
+                      Press {window.electronAPI.isMac ? 'Command+Shift+X' : 'Control+Shift+X'} to switch colors
+                    </div>
                   </div>
 
                   <div className="settings-item-control">
@@ -377,7 +399,10 @@ const Settings = (config) => {
                         className={`color-plate ${colorList[mainColor].name}`}
                       ></div>
 
-                      <HiSwitchHorizontal className="icon icon--disabled" title="Press X to switch colors" />
+                      <HiSwitchHorizontal
+                        className="icon icon--disabled"
+                        title={`Press ${window.electronAPI.isMac ? 'Command+Shift+X' : 'Control+Shift+X'} to switch colors`}
+                      />
 
                       <div
                         onClick={nextSecondaryColor}

@@ -20,9 +20,9 @@ import { LuSquareMousePointer, LuPenTool } from 'react-icons/lu';
 const TOOLS = [
   { id: 'pen', label: 'Pen', Icon: FaPaintBrush },
   { id: 'highlighter', label: 'Highlighter', Icon: FaHighlighter },
-  { id: 'eraser', label: 'Eraser', Icon: FaEraser },
-  { id: 'text', label: 'Text', Icon: FaFont },
   { id: 'laser', label: 'Laser', Icon: GiLaserburn },
+  { id: 'text', label: 'Text', Icon: FaFont },
+  { id: 'eraser', label: 'Eraser', Icon: FaEraser },
 ];
 
 const WIDTH_SEGMENTS = 10;
@@ -149,7 +149,7 @@ const TrayToolbar = ({ initialState }) => {
     showWhiteboard,
   } = state;
 
-  const isColorControlDisabled = ['laser', 'eraser'].includes(activeTool);
+  const isColorControlDisabled = activeTool === 'eraser';
   const activeColorItem = colorList[activeColorIndex] || colorList[1];
   const sliderAccentColor = getSliderAccentColor(activeColorItem);
   const activeWidthSegment = Math.round(activeWidthIndex * 1.8);

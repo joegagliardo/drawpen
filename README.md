@@ -52,7 +52,7 @@ On some Linux setups running **Wayland** (e.g. [Fedora KDE Plasma](https://githu
 
 | Command                                 | Keybindings                                                  | Comment |
 | --------------------------------------- | ------------------------------------------------------------ | - |
-| Enable Draw/Pointer Mode                | <kbd>CMD/CTRL + SHIFT + A</kbd> | Global shortcut |
+| Enable Draw/Pointer Mode                | <kbd>CMD/CTRL + SHIFT + D</kbd> | Global shortcut |
 | Activate Pen                            | <kbd>1</kbd> | |
 | Activate/Switch Shapes (Arrow/Square/etc.)   | <kbd>2</kbd> | |
 | Activate Text                           | <kbd>3</kbd> | |
@@ -61,8 +61,9 @@ On some Linux setups running **Wayland** (e.g. [Fedora KDE Plasma](https://githu
 | Activate Eraser                         | <kbd>6</kbd> | |
 | Switch Color                            | <kbd>7</kbd> | |
 | Switch Thickness (Width)                | <kbd>8</kbd> | |
-| Show/Hide ToolBar                       | <kbd>CMD/CTRL + T</kbd> | |
-| Show/Hide Whiteboard                    | <kbd>CMD/CTRL + E</kbd> | |
+| Show/Hide Toolset                       | <kbd>CMD/CTRL + SHIFT + T</kbd> | |
+| Show/Hide Whiteboard                    | <kbd>CMD/CTRL + SHIFT + W</kbd> | |
+| Swap Colors                             | <kbd>CMD/CTRL + SHIFT + X</kbd> | |
 | Clear Desk                              | <kbd>CMD/CTRL + K</kbd> | |
 | Settings Page                           | <kbd>CMD/CTRL + ,</kbd> | |
 | Reset to original                       | | Resets all app settings <br /> (keys, colors, toolbar position, etc.)  |

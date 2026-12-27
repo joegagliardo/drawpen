@@ -18,9 +18,10 @@ const isMac = process.platform === 'darwin'
 const isLinux = process.platform === 'linux'
 const isWin = process.platform === 'win32'
 
-const KEY_SHOW_HIDE_APP = 'CmdOrCtrl+Shift+A'
-const KEY_SHOW_HIDE_TOOLBAR = 'CmdOrCtrl+T'
-const KEY_SHOW_HIDE_WHITEBOARD = 'CmdOrCtrl+E'
+const KEY_SHOW_HIDE_APP = 'CmdOrCtrl+Shift+D'
+const KEY_SHOW_HIDE_TOOLBAR = 'CmdOrCtrl+Shift+T'
+const KEY_SHOW_HIDE_WHITEBOARD = 'CmdOrCtrl+Shift+W'
+const KEY_SWAP_COLORS = 'CmdOrCtrl+Shift+X'
 const KEY_CLEAR_DESK = 'CmdOrCtrl+K'
 const KEY_SETTINGS = 'CmdOrCtrl+,'
 const KEY_MAKE_SCREENSHOT = 'CmdOrCtrl+Shift+P'
@@ -122,9 +123,17 @@ const schema = {
     type: 'string',
     default: KEY_SHOW_HIDE_WHITEBOARD
   },
+  key_binding_swap_colors: {
+    type: 'string',
+    default: KEY_SWAP_COLORS
+  },
   key_binding_clear_desk: {
     type: 'string',
     default: KEY_CLEAR_DESK
+  },
+  shortcuts_migrated_v2: {
+    type: 'boolean',
+    default: false
   },
   fade_disappear_after_ms: {
     type: 'number',
@@ -177,6 +186,19 @@ const schema = {
 const store = new Store({
   schema
 });
+
+if (!store.get('shortcuts_migrated_v2')) {
+  if (store.get('key_binding_show_hide_app') === 'CmdOrCtrl+Shift+A') {
+    store.set('key_binding_show_hide_app', KEY_SHOW_HIDE_APP);
+  }
+  if (store.get('key_binding_show_hide_toolbar') === 'CmdOrCtrl+T') {
+    store.set('key_binding_show_hide_toolbar', KEY_SHOW_HIDE_TOOLBAR);
+  }
+  if (store.get('key_binding_show_hide_whiteboard') === 'CmdOrCtrl+E') {
+    store.set('key_binding_show_hide_whiteboard', KEY_SHOW_HIDE_WHITEBOARD);
+  }
+  store.set('shortcuts_migrated_v2', true);
+}
 
 store.onDidChange('show_whiteboard', () => {
   broadcastToolbarStateToTray()
@@ -720,6 +742,7 @@ ipcMain.handle('get_settings', () => {
 
     key_binding_show_hide_toolbar: normalizeAcceleratorForUI(store.get('key_binding_show_hide_toolbar')),
     key_binding_show_hide_whiteboard: normalizeAcceleratorForUI(store.get('key_binding_show_hide_whiteboard')),
+    key_binding_swap_colors: normalizeAcceleratorForUI(store.get('key_binding_swap_colors')),
     key_binding_clear_desk: normalizeAcceleratorForUI(store.get('key_binding_clear_desk')),
     key_binding_open_settings: normalizeAcceleratorForUI(KEY_SETTINGS),
     key_binding_make_screenshot: normalizeAcceleratorForUI(KEY_MAKE_SCREENSHOT),
@@ -1011,6 +1034,9 @@ ipcMain.handle('get_configuration', () => {
     key_binding_show_hide_whiteboard: normalizeAcceleratorForUI(store.get('key_binding_show_hide_whiteboard')),
     key_binding_show_hide_whiteboard_default: normalizeAcceleratorForUI(schema.key_binding_show_hide_whiteboard.default),
 
+    key_binding_swap_colors: normalizeAcceleratorForUI(store.get('key_binding_swap_colors')),
+    key_binding_swap_colors_default: normalizeAcceleratorForUI(schema.key_binding_swap_colors.default),
+
     key_binding_clear_desk: normalizeAcceleratorForUI(store.get('key_binding_clear_desk')),
     key_binding_clear_desk_default: normalizeAcceleratorForUI(schema.key_binding_clear_desk.default),
   };
@@ -1025,6 +1051,7 @@ ipcMain.handle('can_register_shortcut', async (_event, value) => {
     store.get('key_binding_show_hide_app'),
     store.get('key_binding_show_hide_toolbar'),
     store.get('key_binding_show_hide_whiteboard'),
+    store.get('key_binding_swap_colors'),
     store.get('key_binding_clear_desk'),
   ].filter(s => s && s !== KEY_NULL)
 

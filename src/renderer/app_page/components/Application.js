@@ -7,6 +7,7 @@ import CuteCursor from './components/CuteCursor.js';
 import RippleEffect from './components/RippleEffect.js';
 import Toast from './components/Toast.js';
 import TextEditor from './components/TextEditor.js';
+import { getLaserColors } from './components/drawer/figures.js';
 import {
   filterClosePoints,
   getMouseCoordinates,
@@ -101,6 +102,7 @@ const Application = (settings) => {
 
   const key_show_hide_toolbar       = settings.key_binding_show_hide_toolbar
   const key_show_hide_whiteboard    = settings.key_binding_show_hide_whiteboard
+  const key_swap_colors             = settings.key_binding_swap_colors
   const key_clear_desk              = settings.key_binding_clear_desk
   const key_binding_open_settings   = settings.key_binding_open_settings
   const key_binding_make_screenshot = settings.key_binding_make_screenshot
@@ -297,6 +299,17 @@ const Application = (settings) => {
       handleToggleWhiteboard();
       return
     }
+    if (eventMatches(event, key_swap_colors)) {
+      event.preventDefault();
+      if (activeTool !== 'eraser') {
+        if (activeColorIndex !== mainColorIndex) {
+          handleChangeColor(mainColorIndex);
+        } else if (activeColorIndex !== secondaryColorIndex) {
+          handleChangeColor(secondaryColorIndex);
+        }
+      }
+      return
+    }
     if (eventMatches(event, key_clear_desk)) {
       event.preventDefault();
       handleReset();
@@ -491,23 +504,6 @@ const Application = (settings) => {
         handleChangeTool('eraser');
         break;
       }
-      case 'x': {
-        if (['eraser', 'laser'].includes(activeTool)) {
-          break;
-        }
-
-        if (activeColorIndex !== mainColorIndex) {
-          handleChangeColor(mainColorIndex);
-          break;
-        }
-
-        if (activeColorIndex !== secondaryColorIndex) {
-          handleChangeColor(secondaryColorIndex);
-          break;
-        }
-
-        break;
-      }
     }
 
     switch (eventCode) {
@@ -554,7 +550,7 @@ const Application = (settings) => {
         break;
       }
       case 'digit7': {
-        if (['eraser', 'laser'].includes(activeTool)) {
+        if (activeTool === 'eraser') {
           break;
         }
         const nextColorIndex = (activeColorIndex + direction + colorList.length) % colorList.length;
@@ -1077,7 +1073,9 @@ const Application = (settings) => {
       let laserFigure = {
         id: Date.now(),
         type: 'laser',
+        colorIndex: activeColorIndex,
         widthIndex: activeWidthIndex,
+        rainbowColorDeg: rainbowColorDeg,
         points: [[x, y]],
       };
 
@@ -1252,15 +1250,21 @@ const Application = (settings) => {
         }
 
         if (laserDistance < minObjectDistance && amountOfPoints < 10) {
+          const { rippleColor } = getLaserColors(currentLaser.colorIndex, currentLaser.rainbowColorDeg);
           const ripple = {
             id: Date.now(),
             points: upPoint,
+            color: rippleColor,
           };
 
           setRippleEffects([...rippleEffects, ripple]);
 
           currentLaser.points = [];
           setLaserFigure([...allLaserFigures]);
+        }
+
+        if (colorList[currentLaser.colorIndex]?.name === 'color_rainbow') {
+          updateRainbowColorDeg((prev) => (prev + 35) % 360);
         }
       }
 

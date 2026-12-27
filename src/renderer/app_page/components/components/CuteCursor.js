@@ -51,7 +51,7 @@ const CuteCursor = ({
       case "eraser":
         return <Icons.Eraser {...monochromeIconProps} />
       case "laser":
-        return <Icons.Laser {...monochromeIconProps} />
+        return <Icons.Laser {...iconProps} />
       case "pen":
         return <Icons.Brush {...iconProps} />
       case "fadepen":

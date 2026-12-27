@@ -38,7 +38,7 @@ export const dotTextMargin = 5;
 export const colorList = [
   { color: '#000000', name: 'color_rainbow' },
   { color: '#E05252', name: 'color_red' },
-  { color: '#E052A5', name: 'color_magenta' },
+  { color: '#FF69B4', name: 'color_magenta' },
   { color: '#E0A552', name: 'color_orange' },
   { color: '#FFEE00', name: 'color_yellow' },
   { color: '#52E06C', name: 'color_green' },
