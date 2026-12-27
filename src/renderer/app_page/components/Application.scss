@@ -132,12 +132,6 @@ body {
           outline: var(--border-size);
         }
       }
-
-      &.manipulation_mode {
-        #toolbar {
-          pointer-events: none;
-        }
-      }
     }
   }
 }

@@ -121,11 +121,11 @@ module.exports = {
               },
             },
             {
-              name: 'extended_toolbar_window',
-              html: path.join(rootDir, 'src/renderer/extended_toolbar_page/index.html'),
-              js: path.join(rootDir, 'src/renderer/extended_toolbar_page/index.js'),
+              name: 'tray_toolbar_window',
+              html: path.join(rootDir, 'src/renderer/tray_toolbar_page/index.html'),
+              js: path.join(rootDir, 'src/renderer/tray_toolbar_page/index.js'),
               preload: {
-                js: path.join(rootDir, 'src/renderer/extended_toolbar_page/preload.js'),
+                js: path.join(rootDir, 'src/renderer/tray_toolbar_page/preload.js'),
               },
             },
             {

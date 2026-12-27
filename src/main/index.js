@@ -27,13 +27,12 @@ const KEY_MAKE_SCREENSHOT = 'CmdOrCtrl+Shift+P'
 const KEY_Q = 'CmdOrCtrl+Q'
 const KEY_NULL = '[NULL]'
 
-const EXTENDED_TOOLBAR_WINDOW_MARGIN = 10
-const EXTENDED_TOOLBAR_WINDOW_WIDTH = EXTENDED_TOOLBAR_WINDOW_MARGIN + 44 + 10 // 44px toolbar width + close button offset
-const EXTENDED_TOOLBAR_WINDOW_HEIGHT = EXTENDED_TOOLBAR_WINDOW_MARGIN + 90 + 10 // ~90px tall mode switcher
+const TRAY_TOOLBAR_DEFAULT_WIDTH = 284
+const TRAY_TOOLBAR_DEFAULT_HEIGHT = 360
+const TRAY_POPOVER_MARGIN = 1
 
 let lastShortcutTime = 0;
 const throttleDelay = 250;
-const updateStoreDelay = 300;
 
 const schema = {
   user_id: {
@@ -168,6 +167,10 @@ const schema = {
     type: 'boolean',
     default: true
   },
+  ai_handwriting_recognition: {
+    type: 'boolean',
+    default: false
+  },
 };
 
 // rawLog('[STORE PATH]:', app.getPath('userData') + '/config.json');
@@ -175,12 +178,8 @@ const store = new Store({
   schema
 });
 
-store.onDidChange('show_tool_bar', (newValue, oldValue) => {
-  updateExternalToolbarVisibility()
-  updateContextMenu()
-})
-store.onDidChange('show_whiteboard', (newValue, oldValue) => {
-  updateContextMenu()
+store.onDidChange('show_whiteboard', () => {
+  broadcastToolbarStateToTray()
 })
 
 if (isDevelopment) {
@@ -193,15 +192,23 @@ if (isDevelopment) {
 
 let tray
 let mainWindow
-let extendedToolbarWindow
+let trayToolbarWindow
 let aboutWindow
 let settingsWindow
 
 let isQuitting = false
 let startAsHidden = false
 let drawingMode = false
+let activeToolState = store.get('tool_bar_active_tool')
 
-let extendedToolbarPositionStoreTimeout = null
+let lastTrayBounds = null
+let lastTrayPopoverBlurAt = 0
+let ignoreTrayPopoverBlur = false
+let ignoreTrayPopoverBlurTimeout = null
+let trayPopoverSize = {
+  width: TRAY_TOOLBAR_DEFAULT_WIDTH,
+  height: TRAY_TOOLBAR_DEFAULT_HEIGHT,
+}
 
 const iconSrc = {
   WHITE: path.resolve(__dirname, '../renderer/assets/trayIconWhite.png'),
@@ -225,13 +232,9 @@ function getTrayIconPath() {
   return iconSrc.BLACK
 }
 
-function updateContextMenu() {
-  rawLog('Updating context menu...')
-
-  if (!tray) return;
-
-  const show_tool_bar = store.get('show_tool_bar')
+function buildContextMenu() {
   const show_whiteboard = store.get('show_whiteboard')
+  const isTrayPopoverVisible = !!(trayToolbarWindow && trayToolbarWindow.isVisible())
 
   const key_show_hide_app = store.get('key_binding_show_hide_app')
   const key_show_hide_toolbar = store.get('key_binding_show_hide_toolbar')
@@ -258,16 +261,16 @@ function updateContextMenu() {
     return label;
   }
 
-  const contextMenu = Menu.buildFromTemplate([
+  return Menu.buildFromTemplate([
     {
       label: withAccelHint((drawingMode ? 'Enable Pointer Mode' : 'Enable Draw Mode'), key_show_hide_app),
       accelerator: accelForTray(key_show_hide_app),
       click: toggleDrawOrPointerMode
     },
     {
-      label: withAccelHint((show_tool_bar ? 'Hide Toolbar' : 'Show Toolbar'), key_show_hide_toolbar),
+      label: withAccelHint((isTrayPopoverVisible ? 'Hide Toolset' : 'Show Toolset'), key_show_hide_toolbar),
       accelerator: accelForTray(key_show_hide_toolbar),
-      click: toggleToolbar
+      click: () => toggleTrayToolbar()
     },
     {
       label: withAccelHint((show_whiteboard ? 'Hide Whiteboard' : 'Show Whiteboard'), key_show_hide_whiteboard),
@@ -306,8 +309,6 @@ function updateContextMenu() {
       click: quitApp
     }
   ]);
-
-  tray.setContextMenu(contextMenu);
 }
 
 function registerTrayActions() {
@@ -317,11 +318,16 @@ function registerTrayActions() {
     tray.setImage(getTrayIconPath())
   })
 
-  if (isWin || isLinux) {
-    tray.on('click', () => {
-      toggleDrawOrPointerMode()
-    })
-  }
+  tray.setToolTip('DrawPen')
+
+  tray.on('click', (_event, bounds) => {
+    toggleTrayToolbar(bounds)
+  })
+
+  tray.on('right-click', () => {
+    hideTrayToolbar()
+    tray.popUpContextMenu(buildContextMenu())
+  })
 }
 
 function createMainWindow() {
@@ -358,6 +364,7 @@ function createMainWindow() {
     hasShadow: false,
     alwaysOnTop: true,
     skipTaskbar: true,
+    acceptFirstMouse: true,
     opacity: 0.9999999, // Fix transparency rendering artifacts
     autoHideMenuBar: true,
     webPreferences: {
@@ -369,7 +376,7 @@ function createMainWindow() {
 
   mainWindow.loadURL(APP_WINDOW_WEBPACK_ENTRY);
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  mainWindow.setAlwaysOnTop(true)
+  mainWindow.setAlwaysOnTop(true, 'floating')
 
   mainWindow.on('close', function (event) {
     rawLog('Main window: on close')
@@ -395,77 +402,79 @@ function createMainWindow() {
   });
 }
 
-function createExtendedToolbarWindow() {
+function createTrayToolbarWindow() {
   let hasDevTools = false
 
   if (isDevelopment) {
     hasDevTools = true
   }
 
-  const direction = store.get('tool_bar_direction');
-  const isVertical = ['up', 'down'].includes(direction);
-  const initialWidth = isVertical ? EXTENDED_TOOLBAR_WINDOW_WIDTH : EXTENDED_TOOLBAR_WINDOW_HEIGHT;
-  const initialHeight = isVertical ? EXTENDED_TOOLBAR_WINDOW_HEIGHT : EXTENDED_TOOLBAR_WINDOW_WIDTH;
-
-  extendedToolbarWindow = new BrowserWindow({
+  trayToolbarWindow = new BrowserWindow({
     show: false,
-    width: initialWidth,
-    height: initialHeight,
+    width: trayPopoverSize.width,
+    height: trayPopoverSize.height,
     transparent: true,
     backgroundColor: '#00000000', // 8-symbol ARGB
     resizable: false,
+    movable: false,
     minimizable: false,
     maximizable: false,
+    fullscreenable: false,
     frame: false,
     hasShadow: false,
     alwaysOnTop: true,
     skipTaskbar: true,
-    opacity: 0.9999999, // Fix transparency rendering artifacts
     autoHideMenuBar: true,
     webPreferences: {
       devTools: hasDevTools,
       nodeIntegration: false,
-      preload: EXTENDED_TOOLBAR_WINDOW_PRELOAD_WEBPACK_ENTRY,
+      preload: TRAY_TOOLBAR_WINDOW_PRELOAD_WEBPACK_ENTRY,
     }
   })
 
-  extendedToolbarWindow.loadURL(EXTENDED_TOOLBAR_WINDOW_WEBPACK_ENTRY)
-  extendedToolbarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  extendedToolbarWindow.setAlwaysOnTop(true)
+  trayToolbarWindow.loadURL(TRAY_TOOLBAR_WINDOW_WEBPACK_ENTRY)
+  trayToolbarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  trayToolbarWindow.setAlwaysOnTop(true, 'pop-up-menu')
 
-  extendedToolbarWindow.on('close', function (event) {
-    rawLog('Extended toolbar window: on close')
+  trayToolbarWindow.on('close', function (event) {
+    rawLog('Tray toolbar window: on close')
 
     if (isQuitting) return;
 
     event.preventDefault();
 
-    hideApp()
+    hideTrayToolbar()
   })
 
-  extendedToolbarWindow.on('closed', () => {
-    if (extendedToolbarPositionStoreTimeout) {
-      clearTimeout(extendedToolbarPositionStoreTimeout)
-      extendedToolbarPositionStoreTimeout = null
+  trayToolbarWindow.on('closed', () => {
+    if (ignoreTrayPopoverBlurTimeout) {
+      clearTimeout(ignoreTrayPopoverBlurTimeout)
+      ignoreTrayPopoverBlurTimeout = null
     }
 
-    extendedToolbarWindow = null
-
-    app.quit()
+    trayToolbarWindow = null
   })
 
-  extendedToolbarWindow.on('moved', () => {
-    scheduleStoreToolbarPositionFromExtendedWindow()
+  trayToolbarWindow.on('blur', () => {
+    if (ignoreTrayPopoverBlur) return;
+    if (!trayToolbarWindow || !trayToolbarWindow.isVisible()) return;
+
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = tray ? tray.getBounds() : null;
+    const clickedTray = !bounds || bounds.width === 0 || (
+      cursor.x >= bounds.x - 6 && cursor.x <= bounds.x + bounds.width + 6 &&
+      cursor.y >= bounds.y - 6 && cursor.y <= bounds.y + bounds.height + 6
+    );
+
+    if (clickedTray) {
+      lastTrayPopoverBlurAt = Date.now();
+    }
+
+    hideTrayToolbar();
   })
 
-  extendedToolbarWindow.webContents.on('did-finish-load', () => {
-    if (startAsHidden) return;
-
-    enablePointerMode()
-  })
-
-  extendedToolbarWindow.webContents.setVisualZoomLevelLimits(1, 1);
-  extendedToolbarWindow.webContents.on('before-input-event', (event, input) => {
+  trayToolbarWindow.webContents.setVisualZoomLevelLimits(1, 1);
+  trayToolbarWindow.webContents.on('before-input-event', (event, input) => {
     if ((input.control || input.meta) && ['+', '=', '-', '0', 'numadd', 'numsub'].includes(input.key.toLowerCase())) {
       event.preventDefault();
     }
@@ -474,6 +483,8 @@ function createExtendedToolbarWindow() {
 
 function showAboutWindow() {
   withThrottle(() => {
+    hideTrayToolbar()
+
     if (drawingMode) {
       enablePointerMode()
     }
@@ -540,6 +551,8 @@ function createAboutWindow() {
 
 function showSettingsWindow() {
   withThrottle(() => {
+    hideTrayToolbar()
+
     if (drawingMode) {
       enablePointerMode()
     }
@@ -622,10 +635,9 @@ app.whenReady().then(() => {
   startAsHiddenCheck()
 
   createMainWindow()
-  createExtendedToolbarWindow()
+  createTrayToolbarWindow()
 
   tray = new Tray(getTrayIconPath())
-  updateContextMenu()
   registerTrayActions()
 
   registerGlobalShortcuts()
@@ -691,7 +703,7 @@ ipcMain.handle('get_settings', () => {
     show_cute_cursor: store.get('show_cute_cursor'),
     tool_bar_x: store.get('tool_bar_x'),
     tool_bar_y: store.get('tool_bar_y'),
-    tool_bar_active_tool: store.get('tool_bar_active_tool'),
+    tool_bar_active_tool: activeToolState || store.get('tool_bar_active_tool'),
     tool_bar_active_color_index: store.get('tool_bar_active_color_index'),
     tool_bar_active_weight_index: store.get('tool_bar_active_weight_index'),
     tool_bar_default_brush: store.get('tool_bar_default_brush'),
@@ -704,6 +716,7 @@ ipcMain.handle('get_settings', () => {
     auto_delete: store.get('auto_delete'),
     tool_bar_direction: store.get('tool_bar_direction'),
     show_whiteboard_dots: store.get('show_whiteboard_dots'),
+    ai_handwriting_recognition: store.get('ai_handwriting_recognition'),
 
     key_binding_show_hide_toolbar: normalizeAcceleratorForUI(store.get('key_binding_show_hide_toolbar')),
     key_binding_show_hide_whiteboard: normalizeAcceleratorForUI(store.get('key_binding_show_hide_whiteboard')),
@@ -731,6 +744,191 @@ ipcMain.handle('toggle_draw_or_pointer_window', () => {
   toggleDrawOrPointerMode()
 
   return null
+});
+
+ipcMain.handle('toggle_toolbar', () => {
+  toggleToolbar()
+
+  return null
+});
+
+ipcMain.handle('sync_toolbar_state', (_event, state) => {
+  if (!state) return null;
+
+  let changed = false;
+
+  if (typeof state.activeTool === 'string' && state.activeTool !== activeToolState) {
+    activeToolState = state.activeTool;
+    changed = true;
+  }
+
+  if (typeof state.activeColorIndex === 'number' && state.activeColorIndex !== store.get('tool_bar_active_color_index')) {
+    store.set('tool_bar_active_color_index', state.activeColorIndex);
+    changed = true;
+  }
+
+  if (typeof state.activeWidthIndex === 'number' && state.activeWidthIndex !== store.get('tool_bar_active_weight_index')) {
+    store.set('tool_bar_active_weight_index', state.activeWidthIndex);
+    changed = true;
+  }
+
+  if (typeof state.showWhiteboard === 'boolean' && state.showWhiteboard !== store.get('show_whiteboard')) {
+    store.set('show_whiteboard', state.showWhiteboard);
+    changed = true;
+  }
+
+  if (changed) {
+    broadcastToolbarStateToTray();
+  }
+
+  return null;
+});
+
+ipcMain.handle('get_tray_toolbar_state', () => {
+  return getTrayToolbarState();
+});
+
+ipcMain.handle('tray_select_tool', (_event, toolName) => {
+  if (typeof toolName !== 'string') return null;
+
+  activeToolState = toolName;
+  if (toolName !== 'eraser') {
+    store.set('tool_bar_active_tool', toolName);
+  }
+
+  if (mainWindow) {
+    mainWindow.webContents.send('apply_toolbar_state', { activeTool: toolName });
+  }
+
+  if (!drawingMode) {
+    enableDrawMode({ keepPopoverOpen: true, display: getTrayDisplay() });
+  } else {
+    broadcastToolbarStateToTray();
+  }
+
+  return null;
+});
+
+ipcMain.handle('tray_select_color', (_event, colorIndex) => {
+  if (typeof colorIndex !== 'number') return null;
+
+  store.set('tool_bar_active_color_index', colorIndex);
+
+  if (mainWindow) {
+    mainWindow.webContents.send('apply_toolbar_state', { activeColorIndex: colorIndex });
+  }
+
+  broadcastToolbarStateToTray();
+  return null;
+});
+
+ipcMain.handle('tray_select_width', (_event, widthIndex) => {
+  if (typeof widthIndex !== 'number') return null;
+
+  store.set('tool_bar_active_weight_index', widthIndex);
+
+  if (mainWindow) {
+    mainWindow.webContents.send('apply_toolbar_state', { activeWidthIndex: widthIndex });
+  }
+
+  broadcastToolbarStateToTray();
+  return null;
+});
+
+ipcMain.handle('tray_set_draw_mode', (_event, enabled) => {
+  if (enabled) {
+    if (!drawingMode) {
+      enableDrawMode({ keepPopoverOpen: true, display: getTrayDisplay() });
+    }
+  } else {
+    hideTrayToolbar();
+    if (drawingMode) {
+      enablePointerMode();
+    }
+  }
+
+  return null;
+});
+
+ipcMain.handle('tray_toggle_whiteboard', () => {
+  const nextShowWhiteboard = !store.get('show_whiteboard');
+  store.set('show_whiteboard', nextShowWhiteboard);
+
+  if (mainWindow) {
+    mainWindow.webContents.send('apply_toolbar_state', { showWhiteboard: nextShowWhiteboard });
+  }
+
+  if (nextShowWhiteboard && !drawingMode) {
+    enableDrawMode({ keepPopoverOpen: true, display: getTrayDisplay() });
+  } else {
+    broadcastToolbarStateToTray();
+  }
+
+  return null;
+});
+
+ipcMain.handle('tray_clear_desk', () => {
+  resetScreen();
+  return null;
+});
+
+ipcMain.handle('tray_make_screenshot', () => {
+  hideTrayToolbar();
+  setTimeout(() => {
+    makeScreenshot();
+  }, 120);
+  return null;
+});
+
+ipcMain.handle('tray_open_settings', () => {
+  hideTrayToolbar();
+  showSettingsWindow();
+  return null;
+});
+
+ipcMain.handle('tray_open_about', () => {
+  hideTrayToolbar();
+  showAboutWindow();
+  return null;
+});
+
+ipcMain.handle('tray_reset_app', () => {
+  hideTrayToolbar();
+  resetApp();
+  return null;
+});
+
+ipcMain.handle('tray_quit_app', () => {
+  quitApp();
+  return null;
+});
+
+ipcMain.handle('tray_hide_popover', () => {
+  hideTrayToolbar();
+  return null;
+});
+
+ipcMain.handle('tray_resize_popover', (_event, size) => {
+  if (!size || !size.width || !size.height) return null;
+
+  const nextWidth = Math.max(200, Math.round(size.width));
+  const nextHeight = Math.max(120, Math.round(size.height));
+
+  if (nextWidth === trayPopoverSize.width && nextHeight === trayPopoverSize.height) {
+    return null;
+  }
+
+  trayPopoverSize = { width: nextWidth, height: nextHeight };
+
+  if (trayToolbarWindow) {
+    if (trayToolbarWindow.isVisible()) {
+      positionTrayToolbarWindow();
+    } else {
+      trayToolbarWindow.setSize(nextWidth, nextHeight);
+    }
+  }
+
+  return null;
 });
 
 ipcMain.handle('open_settings', () => {
@@ -801,6 +999,7 @@ ipcMain.handle('get_configuration', () => {
     disable_toolbar_in_pointer_mode: store.get('disable_toolbar_in_pointer_mode'),
     tool_bar_direction: store.get('tool_bar_direction'),
     show_whiteboard_dots: store.get('show_whiteboard_dots'),
+    ai_handwriting_recognition: store.get('ai_handwriting_recognition'),
     auto_delete: store.get('auto_delete'),
 
     key_binding_show_hide_app: normalizeAcceleratorForUI(store.get('key_binding_show_hide_app')),
@@ -862,7 +1061,6 @@ ipcMain.handle('set_shortcut', (_event, key, value) => {
   }
 
   registerGlobalShortcuts();
-  updateContextMenu()
 
   mainWindow.reload()
 
@@ -989,8 +1187,6 @@ ipcMain.handle('set_disable_toolbar_in_pointer_mode', (_event, value) => {
 
   store.set('disable_toolbar_in_pointer_mode', value)
 
-  updateExternalToolbarVisibility()
-
   return null
 });
 
@@ -1005,18 +1201,7 @@ ipcMain.handle('set_auto_delete', (_event, value) => {
 });
 
 function refreshSettingsInRenderer() {
-  const direction = store.get('tool_bar_direction');
-  const isVertical = ['up', 'down'].includes(direction);
-
-  if (extendedToolbarWindow) {
-    const width = isVertical ? EXTENDED_TOOLBAR_WINDOW_WIDTH : EXTENDED_TOOLBAR_WINDOW_HEIGHT;
-    const height = isVertical ? EXTENDED_TOOLBAR_WINDOW_HEIGHT : EXTENDED_TOOLBAR_WINDOW_WIDTH;
-
-    extendedToolbarWindow.setSize(width, height);
-    extendedToolbarWindow.webContents.send('refresh_settings', {
-      tool_bar_direction: direction,
-    })
-  }
+  if (!mainWindow) return;
 
   mainWindow.webContents.send('refresh_settings', {
     whiteboard_color: store.get('whiteboard_color'),
@@ -1024,17 +1209,26 @@ function refreshSettingsInRenderer() {
     show_drawing_border: store.get('show_drawing_border'),
     show_cute_cursor: store.get('show_cute_cursor'),
     swap_colors_indexes: store.get('swap_colors_indexes'),
-    tool_bar_direction: direction,
     show_whiteboard_dots: store.get('show_whiteboard_dots'),
+    ai_handwriting_recognition: store.get('ai_handwriting_recognition'),
     auto_delete: store.get('auto_delete'),
   })
 }
 
-function updateToolbarPositionInRenderer() {
-  mainWindow.webContents.send('update_toolbar_position', {
-    tool_bar_x: store.get('tool_bar_x'),
-    tool_bar_y: store.get('tool_bar_y'),
-  })
+function getTrayToolbarState() {
+  return {
+    drawingMode,
+    activeTool: activeToolState || store.get('tool_bar_active_tool'),
+    activeColorIndex: store.get('tool_bar_active_color_index'),
+    activeWidthIndex: store.get('tool_bar_active_weight_index'),
+    showWhiteboard: store.get('show_whiteboard'),
+  };
+}
+
+function broadcastToolbarStateToTray() {
+  if (!trayToolbarWindow || trayToolbarWindow.isDestroyed()) return;
+
+  trayToolbarWindow.webContents.send('sync_toolbar_state', getTrayToolbarState());
 }
 
 function registerGlobalShortcuts() {
@@ -1072,60 +1266,71 @@ function toggleDrawOrPointerMode() {
   });
 }
 
-function enableDrawMode() {
+function temporarilyIgnoreTrayPopoverBlur() {
+  ignoreTrayPopoverBlur = true
+  if (ignoreTrayPopoverBlurTimeout) {
+    clearTimeout(ignoreTrayPopoverBlurTimeout)
+  }
+  ignoreTrayPopoverBlurTimeout = setTimeout(() => {
+    ignoreTrayPopoverBlur = false
+    ignoreTrayPopoverBlurTimeout = null
+  }, 200)
+}
+
+function enableDrawMode(options = {}) {
   rawLog('Enable drawing mode...')
 
-  showMainWindow()
-  hideWindow(extendedToolbarWindow)
+  const { keepPopoverOpen = false, display = null } = options;
+
+  if (keepPopoverOpen && trayToolbarWindow && trayToolbarWindow.isVisible()) {
+    temporarilyIgnoreTrayPopoverBlur()
+    showMainWindow({ inactive: true, display })
+    trayToolbarWindow.setAlwaysOnTop(true, 'pop-up-menu')
+    trayToolbarWindow.moveTop()
+    trayToolbarWindow.focus()
+  } else {
+    hideTrayToolbar()
+    showMainWindow({ inactive: false, display })
+  }
 
   drawingMode = true
-  updateContextMenu()
+  broadcastToolbarStateToTray()
 }
 
 function enablePointerMode() {
   rawLog('Enable pointer mode...')
 
-  showExtendedToolbarWindow()
-  hideWindow(mainWindow)
+  if (drawingMode && store.get('auto_delete') && mainWindow) {
+    mainWindow.webContents.send('reset_screen');
+  }
+
+  if (mainWindow) {
+    hideWindow(mainWindow)
+  }
 
   drawingMode = false
-  updateContextMenu()
+  broadcastToolbarStateToTray()
 }
 
 function hideApp() {
   rawLog('Hiding app...')
 
-  mainWindow.webContents.send('reset_screen');
+  if (mainWindow) {
+    mainWindow.webContents.send('reset_screen');
+    hideWindow(mainWindow)
+  }
 
-  hideWindow(mainWindow)
-  hideWindow(extendedToolbarWindow)
+  hideTrayToolbar()
 
   drawingMode = false
-  updateContextMenu()
-}
-
-function updateExternalToolbarVisibility() {
-  if (drawingMode) return;
-
-  if (store.get('disable_toolbar_in_pointer_mode')) {
-    hideWindow(extendedToolbarWindow)
-    return
-  }
-
-  if (store.get('show_tool_bar')) {
-    showExtendedToolbarWindow()
-  } else {
-    hideWindow(extendedToolbarWindow)
-  }
+  broadcastToolbarStateToTray()
 }
 
 function toggleToolbar() {
   withThrottle(() => {
-    rawLog('Toggling toolbar...')
+    rawLog('Toggling tray toolset dropdown...')
 
-    store.set('show_tool_bar', !store.get('show_tool_bar'));
-    // mainWindow.webContents.send('reset_screen'); // Joey added
-    mainWindow.webContents.send('toggle_toolbar') // Roundtrip request ...
+    toggleTrayToolbar()
   });
 }
 
@@ -1133,8 +1338,18 @@ function toggleWhiteboard() {
   withThrottle(() => {
     rawLog('Toggling whiteboard...')
 
-    store.set('show_whiteboard', !store.get('show_whiteboard'));
-    mainWindow.webContents.send('toggle_whiteboard') // Roundtrip request ...
+    const nextShowWhiteboard = !store.get('show_whiteboard');
+    store.set('show_whiteboard', nextShowWhiteboard);
+
+    if (mainWindow) {
+      mainWindow.webContents.send('apply_toolbar_state', { showWhiteboard: nextShowWhiteboard });
+    }
+
+    if (nextShowWhiteboard && !drawingMode) {
+      enableDrawMode();
+    } else {
+      broadcastToolbarStateToTray();
+    }
   });
 }
 
@@ -1152,6 +1367,8 @@ function resetApp() {
       store.set('user_id', preservedUserId)
     }
 
+    activeToolState = store.get('tool_bar_active_tool')
+
     registerGlobalShortcuts()
 
     if (safeIsOpenAtLogin()) {
@@ -1160,11 +1377,18 @@ function resetApp() {
 
     tray.setImage(getTrayIconPath())
 
+    hideTrayToolbar()
     enablePointerMode()
+
+    if (mainWindow) {
+      mainWindow.reload()
+    }
 
     if (settingsWindow) {
       settingsWindow.reload()
     }
+
+    broadcastToolbarStateToTray()
   })
 }
 
@@ -1313,49 +1537,138 @@ function showWindow(targetWindow) {
   }
 }
 
-function storeToolbarPositionFromExtendedWindow() {
-  const currentDisplay = getLockedMonitor() || getUnderToolbarMonitor()
-  if (!currentDisplay) return;
+function showWindowInactive(targetWindow) {
+  targetWindow.setOpacity(0)
 
-  const { x: displayX, y: displayY } = currentDisplay.workArea
-  const { x: extToolBarX, y: extToolBarY } = extendedToolbarWindow.getBounds()
-
-  const toolBarX = extToolBarX - displayX + EXTENDED_TOOLBAR_WINDOW_MARGIN
-  const toolBarY = extToolBarY - displayY + EXTENDED_TOOLBAR_WINDOW_MARGIN
-
-  rawLog(`Update Toolbar: display: ${currentDisplay.id}, toolBarX: ${toolBarX}, toolBarY: ${toolBarY}`)
-
-  store.set({
-    tool_bar_x: toolBarX,
-    tool_bar_y: toolBarY,
-  });
-
-  updateMainWindowPosition(currentDisplay)
+  try {
+    targetWindow.showInactive()
+  } finally {
+    targetWindow.setOpacity(1)
+  }
 }
 
-function scheduleStoreToolbarPositionFromExtendedWindow() {
-  if (extendedToolbarPositionStoreTimeout) {
-    clearTimeout(extendedToolbarPositionStoreTimeout)
+function getEffectiveTrayBounds(providedBounds) {
+  if (providedBounds && (providedBounds.width > 0 || providedBounds.height > 0)) {
+    lastTrayBounds = providedBounds;
+    return providedBounds;
   }
 
-  extendedToolbarPositionStoreTimeout = setTimeout(() => {
-    extendedToolbarPositionStoreTimeout = null
-    storeToolbarPositionFromExtendedWindow()
-  }, updateStoreDelay)
+  if (tray) {
+    const liveBounds = tray.getBounds();
+    if (liveBounds && (liveBounds.width > 0 || liveBounds.height > 0)) {
+      lastTrayBounds = liveBounds;
+      return liveBounds;
+    }
+  }
+
+  return lastTrayBounds;
 }
 
-// - Enable Draw Mode (Click by Main Button or from Tray)
-function showMainWindow() {
-  const currentDisplay = getLockedMonitor() || getUnderToolbarMonitor() || getUnderCursorMonitor()
+function getTrayDisplay() {
+  const locked = getLockedMonitor();
+  if (locked) return locked;
+
+  const bounds = getEffectiveTrayBounds();
+  if (bounds) {
+    return screen.getDisplayMatching(bounds);
+  }
+
+  return getUnderCursorMonitor() || getActiveMonitor();
+}
+
+function positionTrayToolbarWindow(providedBounds) {
+  if (!trayToolbarWindow) return;
+
+  const { width, height } = trayPopoverSize;
+  const bounds = getEffectiveTrayBounds(providedBounds);
+  const display = bounds
+    ? screen.getDisplayMatching(bounds)
+    : (getLockedMonitor() || getUnderCursorMonitor() || getActiveMonitor());
+
+  const workArea = display.workArea;
+  const displayBounds = display.bounds;
+
+  let x;
+  let y;
+  let placement = 'bottom';
+  let caretX = Math.round(width / 2);
+
+  if (bounds && (bounds.width > 0 || bounds.height > 0)) {
+    const trayCenterX = bounds.x + bounds.width / 2;
+    const idealX = Math.round(trayCenterX - width / 2);
+    const minX = workArea.x + 6;
+    const maxX = workArea.x + workArea.width - width - 6;
+    x = Math.max(minX, Math.min(idealX, maxX));
+
+    const rawCaretX = Math.round(trayCenterX - x);
+    caretX = Math.max(24, Math.min(width - 24, rawCaretX));
+
+    const isTrayInBottomHalf = bounds.y > displayBounds.y + displayBounds.height / 2;
+    if (isTrayInBottomHalf) {
+      placement = 'top';
+      y = Math.round(bounds.y - height - TRAY_POPOVER_MARGIN);
+    } else {
+      placement = 'bottom';
+      y = Math.round(Math.max(workArea.y, bounds.y + bounds.height) + TRAY_POPOVER_MARGIN);
+    }
+  } else {
+    x = workArea.x + workArea.width - width - 12;
+    y = workArea.y + 8;
+    caretX = width - 32;
+  }
+
+  trayToolbarWindow.setBounds({ x, y, width, height });
+  trayToolbarWindow.webContents.send('update_popover_layout', { caretX, placement });
+}
+
+function showTrayToolbar(trayBounds) {
+  if (!trayToolbarWindow) return;
+
+  broadcastToolbarStateToTray();
+  positionTrayToolbarWindow(trayBounds);
+
+  trayToolbarWindow.setAlwaysOnTop(true, 'pop-up-menu');
+  showWindow(trayToolbarWindow);
+  trayToolbarWindow.focus();
+}
+
+function hideTrayToolbar() {
+  if (!trayToolbarWindow || !trayToolbarWindow.isVisible()) return;
+
+  hideWindow(trayToolbarWindow);
+}
+
+function toggleTrayToolbar(trayBounds) {
+  if (!trayToolbarWindow) return;
+
+  if (trayToolbarWindow.isVisible()) {
+    hideTrayToolbar();
+    return;
+  }
+
+  if (Date.now() - lastTrayPopoverBlurAt < 250) {
+    return;
+  }
+
+  showTrayToolbar(trayBounds);
+}
+
+// - Enable Draw Mode (From Tray Dropdown or Shortcut)
+function showMainWindow(options = {}) {
+  const { inactive = false, display = null } = options;
+  const currentDisplay = display || getLockedMonitor() || getUnderCursorMonitor() || getActiveMonitor()
 
   updateMainWindowPosition(currentDisplay)
 
-  showWindow(mainWindow)
+  if (inactive) {
+    showWindowInactive(mainWindow)
+  } else {
+    showWindow(mainWindow)
+  }
 }
 
 function updateMainWindowPosition(display) {
   if (store.get('active_monitor_id') === display.id) {
-    updateToolbarPositionInRenderer()
     return
   }
 
@@ -1371,29 +1684,6 @@ function updateMainWindowPosition(display) {
   mainWindow.reload()
 
   store.set('active_monitor_id', display.id)
-}
-
-// - Cold Start
-// - Enable Toolbar from Tray
-// - Enable Pointer Mode (Click by Main Button or from Tray)
-function showExtendedToolbarWindow() {
-  if (store.get('disable_toolbar_in_pointer_mode')) return;
-  if (!store.get('show_tool_bar')) return;
-
-  const currentDisplay = getLockedMonitor() || getActiveMonitor() || getUnderCursorMonitor()
-
-  updateExtendedToolbarWindowPosition(currentDisplay)
-
-  showWindow(extendedToolbarWindow)
-}
-
-function updateExtendedToolbarWindowPosition(display) {
-  const { x: displayX, y: displayY } = display.workArea
-
-  extendedToolbarWindow.setBounds({
-    x: displayX + store.get('tool_bar_x') - EXTENDED_TOOLBAR_WINDOW_MARGIN,
-    y: displayY + store.get('tool_bar_y') - EXTENDED_TOOLBAR_WINDOW_MARGIN,
-  })
 }
 
 function getLockedMonitor() {
@@ -1414,14 +1704,6 @@ function getActiveMonitor() {
 
 function getUnderCursorMonitor() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-}
-
-function getUnderToolbarMonitor() {
-  if (!extendedToolbarWindow.isVisible()) {
-    return null
-  }
-
-  return screen.getDisplayMatching(extendedToolbarWindow.getBounds())
 }
 
 function getAllDisplaysInfo() {
@@ -1550,6 +1832,14 @@ ipcMain.handle('set_tool_bar_direction', (_event, value) => {
 
 ipcMain.handle('set_show_whiteboard_dots', (_event, value) => {
   store.set('show_whiteboard_dots', value)
+
+  refreshSettingsInRenderer();
+
+  return null
+})
+
+ipcMain.handle('set_ai_handwriting_recognition', (_event, value) => {
+  store.set('ai_handwriting_recognition', value)
 
   refreshSettingsInRenderer();
 

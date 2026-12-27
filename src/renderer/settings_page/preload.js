@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setAutoDelete: (value) => ipcRenderer.invoke('set_auto_delete', value),
   setToolBarDirection: (value) => ipcRenderer.invoke('set_tool_bar_direction', value),
   setShowWhiteboardDots: (value) => ipcRenderer.invoke('set_show_whiteboard_dots', value),
+  setAiHandwritingRecognition: (value) => ipcRenderer.invoke('set_ai_handwriting_recognition', value),
 
   isMac: platform === 'darwin',
 });

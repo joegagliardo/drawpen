@@ -10,6 +10,7 @@ import {
   fadeDisappearAfterMax,
   fadeOutDurationTimeMsMin,
   fadeOutDurationTimeMsMax,
+  AI_HANDWRITING_FEATURE_ENABLED,
 } from "../../app_page/components/constants.js";
 
 import {
@@ -62,10 +63,11 @@ const Settings = (config) => {
   const [laserTimeMs, setLaserTimeMs] = useState(config.laser_time);
   const [launchOnLogin, setLaunchOnLogin] = useState(config.launch_on_login);
   const [startsHidden, setStartsHidden] = useState(config.starts_hidden);
-  const [disableToolbarInPointerMode, setDisableToolbarInPointerMode] = useState(config.disable_toolbar_in_pointer_mode);
   const [autoDelete, setAutoDelete] = useState(config.auto_delete);
-  const [toolbarDirection, setToolbarDirection] = useState(config.tool_bar_direction);
   const [showWhiteboardDots, setShowWhiteboardDots] = useState(config.show_whiteboard_dots);
+  const [aiHandwritingRecognition, setAiHandwritingRecognition] = useState(
+    AI_HANDWRITING_FEATURE_ENABLED && (config.ai_handwriting_recognition ?? false)
+  );
 
   const [showHideApp, setShowHideApp]               = useState({ accelerator: config.key_binding_show_hide_app,        init: config.key_binding_show_hide_app_default });
   const [showHideToolbar, setShowHideToolbar]       = useState({ accelerator: config.key_binding_show_hide_toolbar,    init: config.key_binding_show_hide_toolbar_default });
@@ -174,13 +176,6 @@ const Settings = (config) => {
     window.electronAPI.setStartsHidden(nextState);
   };
 
-  const toggleDisableToolbarInPointerMode = () => {
-    const nextState = !disableToolbarInPointerMode;
-    setDisableToolbarInPointerMode(nextState);
-
-    window.electronAPI.setDisableToolbarInPointerMode(nextState);
-  };
-
   const toggleAutoDelete = () => {
     const nextState = !autoDelete;
     setAutoDelete(nextState);
@@ -188,18 +183,18 @@ const Settings = (config) => {
     window.electronAPI.setAutoDelete(nextState);
   };
 
-  const handleToolbarDirectionChange = (event) => {
-    const nextDirection = event.target.value;
-    setToolbarDirection(nextDirection);
-
-    window.electronAPI.setToolBarDirection(nextDirection);
-  };
-  
   const toggleWhiteboardDots = () => {
     const nextState = !showWhiteboardDots;
     setShowWhiteboardDots(nextState);
     window.electronAPI.setShowWhiteboardDots(nextState);
   }
+
+  const toggleAiHandwritingRecognition = () => {
+    const nextState = !aiHandwritingRecognition;
+    setAiHandwritingRecognition(nextState);
+
+    window.electronAPI.setAiHandwritingRecognition(nextState);
+  };
 
   const selectAppIconColor = (event) => {
     const iconColor = event.target.value;
@@ -340,8 +335,8 @@ const Settings = (config) => {
                 />
 
                 <ShortcutRow
-                  title="Show/Hide Toolbar"
-                  description="Toggles the floating toolbar"
+                  title="Show/Hide Toolset"
+                  description="Toggles the status bar toolset dropdown"
                   shortcut={showHideToolbar}
                   onCheck={canRegisterShortcut}
                   onChange={(acc) => applyShortcut('key_binding_show_hide_toolbar', acc)}
@@ -428,46 +423,6 @@ const Settings = (config) => {
                       className={`toggle ${showCuteCursor ? '' : 'active'}`}
                       onClick={toggleCuteCursor}
                     ></div>
-                  </div>
-                </div>
-
-                <div className="settings-item">
-                  <div className="settings-item-info">
-                    <div className="settings-item-title">Hide Extended Toolbar</div>
-                    <div className="settings-item-description">Affects only Pointer Mode</div>
-                  </div>
-
-                  <div className="settings-item-control">
-                    <div
-                      className={`toggle ${disableToolbarInPointerMode ? 'active' : ''}`}
-                      onClick={toggleDisableToolbarInPointerMode}
-                    ></div>
-                  </div>
-                </div>
-
-                <div className="settings-item">
-                  <div className="settings-item-info">
-                    <div className="settings-item-title">Toolbar Expansion Direction</div>
-                    <div className="settings-item-description">Direction in which the toolbar will expand</div>
-                  </div>
-
-                  <div className="settings-item-control">
-                    <div className="selectbar-container">
-                      <select
-                        className="selectbar"
-                        value={toolbarDirection}
-                        onChange={handleToolbarDirectionChange}
-                      >
-                        <option value="up">Up (Vertical)</option>
-                        <option value="down">Down (Vertical)</option>
-                        <option value="left">Left (Horizontal)</option>
-                        <option value="right">Right (Horizontal)</option>
-                      </select>
-
-                      <div className="selectbar-arrow">
-                        <IoChevronDown className="icon" />
-                      </div>
-                    </div>
                   </div>
                 </div>
 
@@ -683,7 +638,7 @@ const Settings = (config) => {
                 <div className="settings-item">
                   <div className="settings-item-info">
                     <div className="settings-item-title">Auto Delete</div>
-                    <div className="settings-item-description">Clear annotations when toolbar is closed</div>
+                    <div className="settings-item-description">Clear annotations when exiting Draw Mode</div>
                   </div>
 
                   <div className="settings-item-control">
@@ -693,6 +648,22 @@ const Settings = (config) => {
                     ></div>
                   </div>
                 </div>
+
+                {AI_HANDWRITING_FEATURE_ENABLED && (
+                  <div className="settings-item">
+                    <div className="settings-item-info">
+                      <div className="settings-item-title">AI Handwriting to Text</div>
+                      <div className="settings-item-description">Replace hand-drawn letters with neat text while drawing with Pen</div>
+                    </div>
+
+                    <div className="settings-item-control">
+                      <div
+                        className={`toggle ${aiHandwritingRecognition ? 'active' : ''}`}
+                        onClick={toggleAiHandwritingRecognition}
+                      ></div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="settings-item">
                   <div className="settings-item-info">

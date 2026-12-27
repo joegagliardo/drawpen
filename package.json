@@ -16,9 +16,6 @@
   "license": "MIT",
   "main": ".webpack/main",
   "scripts": {
-    "sync-version": "node tools/generate-version.js",
-    "prestart": "npm run sync-version",
-    "prepackage": "npm run sync-version",
     "start": "NODE_ENV=development electron-forge start",
     "package_no_sign": "electron-forge package -- --no-sign",
     "package": "electron-forge package",

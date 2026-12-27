@@ -3,7 +3,6 @@ import './Application.scss';
 import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { throttle, debounce } from 'lodash';
 import DrawDesk from './components/DrawDesk.js';
-import ToolBar from './components/ToolBar.js';
 import CuteCursor from './components/CuteCursor.js';
 import RippleEffect from './components/RippleEffect.js';
 import Toast from './components/Toast.js';
@@ -27,6 +26,13 @@ import {
   moveToCoordinates,
   calculateAspectRatio,
 } from './utils/figureDetection.js';
+import {
+  recognizeHanddrawnLetter,
+  computeStrokesBBox,
+  mergeBBoxes,
+  shouldMergeStrokeWithCluster,
+  computeTextPlacementForBBox,
+} from './utils/handwritingRecognizer.js';
 import { FaPaintBrush, FaHighlighter, FaRegSquare, FaRegCircle, FaSquare, FaCircle, FaArrowRight, FaLongArrowAltRight, FaEraser, FaRegTrashAlt, FaAngleLeft, FaAngleRight, FaAngleUp, FaAngleDown, FaChalkboard } from "react-icons/fa";
 import { AiOutlineLine } from "react-icons/ai";
 import { GiLaserburn } from "react-icons/gi";
@@ -45,6 +51,7 @@ import {
   minObjectDistance,
   pastCooldownMs,
   escDoubleTapMs,
+  AI_HANDWRITING_FEATURE_ENABLED,
 } from './constants.js'
 
 const Icons = {
@@ -78,16 +85,15 @@ const Application = (settings) => {
   const initialActiveTool = settings.tool_bar_active_tool
   const initialActiveColor = settings.tool_bar_active_color_index
   const initialActiveWidth = settings.tool_bar_active_weight_index
-  const initialShowToolbar = settings.show_tool_bar
   const initialShowWhiteboard = settings.show_whiteboard
   const initialWhiteboardColor = settings.whiteboard_color
   const initialWhiteboardSizePercent = settings.whiteboard_size_percent
   const initialShowDrawingBorder = settings.show_drawing_border
   const initialShowCuteCursor = settings.show_cute_cursor
   const initialToolbarDefaultBrush = settings.tool_bar_default_brush
-  const initialToolbarDefaultFigure = settings.tool_bar_default_figure
-  const initialToolbarCollapsed = settings.tool_bar_collapsed
-  const initialToolbarPosition = { x: settings.tool_bar_x, y: settings.tool_bar_y }
+  const initialToolbarDefaultFigure = shapeList.includes(settings.tool_bar_default_figure)
+    ? settings.tool_bar_default_figure
+    : shapeList[0]
   const [initialMainColorIndex, initialSecondaryColorIndex] = settings.swap_colors_indexes
   const initialLaserTime = settings.laser_time
   const initialFadeDisappearAfterMs = settings.fade_disappear_after_ms
@@ -124,15 +130,11 @@ const Application = (settings) => {
   const [isDrawing, setIsDrawing] = useState(false);
   const [textEditorContainer, setTextEditorContainer] = useState(null);
   const [cursorType, setCursorType] = useState('crosshair');
-  const [showToolbar, setShowToolbar] = useState(initialShowToolbar);
   const [showWhiteboard, setShowWhiteboard] = useState(initialShowWhiteboard);
   const [whiteboardColor, setWhiteboardColor] = useState(initialWhiteboardColor);
   const [whiteboardSizePercent, setWhiteboardSizePercent] = useState(initialWhiteboardSizePercent);
   const [toolbarLastActiveBrush, setToolbarLastActiveBrush] = useState(initialToolbarDefaultBrush);
   const [toolbarLastActiveFigure, setToolbarLastActiveFigure] = useState(initialToolbarDefaultFigure);
-  const [toolbarCollapsed, setToolbarCollapsed] = useState(initialToolbarCollapsed);
-  const [toolbarPosition, setToolbarPosition] = useState(initialToolbarPosition);
-  const [toolbarSlide, setToolbarSlide] = useState('main-slide');
   const [rippleEffects, setRippleEffects] = useState([]);
   const [undoStackFigures, setUndoStackFigures] = useState([]);
   const [redoStackFigures, setRedoStackFigures] = useState([]);
@@ -143,24 +145,121 @@ const Application = (settings) => {
   const [showDrawingBorder, setShowDrawingBorder] = useState(initialShowDrawingBorder);
   const [showCuteCursor, setShowCuteCursor] = useState(initialShowCuteCursor);
   const [showWhiteboardDots, setShowWhiteboardDots] = useState(settings.show_whiteboard_dots);
+  const [aiHandwriting, setAiHandwriting] = useState(
+    AI_HANDWRITING_FEATURE_ENABLED && (settings.ai_handwriting_recognition ?? false)
+  );
   const [autoDelete, setAutoDelete] = useState(settings.auto_delete);
-  const [toolbarDirection, setToolbarDirection] = useState(settings.tool_bar_direction);
   const [mainColorIndex, setMainColorIndex] = useState(initialMainColorIndex);
   const [secondaryColorIndex, setSecondaryColorIndex] = useState(initialSecondaryColorIndex);
   const [toastInfo, setToastInfo] = useState(null);
   const [fadeOpacity, setFadeOpacity] = useState(1.0);
 
+  const activeFigureInfoRef = useRef(activeFigureInfo);
+  useEffect(() => {
+    activeFigureInfoRef.current = activeFigureInfo;
+  }, [activeFigureInfo]);
+
   useEffect(() => {
     window.electronAPI.onResetScreen(handleReset);
-    window.electronAPI.onToggleToolbar(handleToggleToolbar);
-    window.electronAPI.onToggleWhiteboard(handleToggleWhiteboard);
     window.electronAPI.onRefreshSettings(handleRefreshSettings);
-    window.electronAPI.onUpdateToolbarPosition(handleUpdateToolbarPosition);
+    window.electronAPI.onApplyToolbarState(handleApplyToolbarState);
     window.electronAPI.onShowNotification(handleShowNotification);
   }, []);
 
   const lastPasteAtRef = useRef(0);
   const lastEscapeAtRef = useRef(0);
+
+  const allFiguresRef = useRef(allFigures);
+  useEffect(() => {
+    allFiguresRef.current = allFigures;
+  }, [allFigures]);
+
+  const aiHandwritingRef = useRef(aiHandwriting);
+  useEffect(() => {
+    aiHandwritingRef.current = aiHandwriting;
+  }, [aiHandwriting]);
+
+  const pendingHandwritingRef = useRef(null);
+  const nextHandwritingIdRef = useRef(1);
+
+  const cancelPendingHandwriting = useCallback(() => {
+    const pending = pendingHandwritingRef.current;
+    if (pending && pending.timerId) {
+      clearTimeout(pending.timerId);
+    }
+    pendingHandwritingRef.current = null;
+  }, []);
+
+  const flushPendingHandwriting = useCallback(() => {
+    const pending = pendingHandwritingRef.current;
+    if (!pending) return;
+
+    if (pending.timerId) {
+      clearTimeout(pending.timerId);
+    }
+    pendingHandwritingRef.current = null;
+
+    if (!AI_HANDWRITING_FEATURE_ENABLED || !aiHandwritingRef.current) return;
+
+    const currentFigures = allFiguresRef.current;
+    const idSet = new Set(pending.figureIds);
+    const liveClusterFigures = currentFigures.filter((f) => idSet.has(f.id));
+
+    // Abort if any stroke in the cluster was erased or undone
+    if (liveClusterFigures.length !== pending.figureIds.length) {
+      return;
+    }
+
+    const strokes = liveClusterFigures.map((f) => f.points);
+    const nearbyTextFigures = currentFigures.filter((f) => f.type === 'text');
+
+    const result = recognizeHanddrawnLetter(strokes, {
+      nearbyTextFigures,
+      widthIndex: pending.widthIndex,
+    });
+
+    if (!result) return;
+
+    const placement = computeTextPlacementForBBox(result.char, result.bbox, pending.widthIndex);
+
+    const textFigure = {
+      id: Date.now() * 1000 + (nextHandwritingIdRef.current++ % 1000),
+      type: 'text',
+      colorIndex: pending.colorIndex,
+      widthIndex: pending.widthIndex,
+      rainbowColorDeg: pending.rainbowColorDeg,
+      text: result.char,
+      points: [placement.startAt],
+      scale: placement.scale,
+      width: placement.width,
+      height: placement.height,
+    };
+
+    setAllFigures((prevFigures) => {
+      const existing = prevFigures.filter((f) => idSet.has(f.id));
+      if (existing.length !== pending.figureIds.length) {
+        return prevFigures;
+      }
+
+      const firstIdx = prevFigures.findIndex((f) => idSet.has(f.id));
+      const remaining = prevFigures.filter((f) => !idSet.has(f.id));
+      remaining.splice(firstIdx, 0, textFigure);
+      allFiguresRef.current = remaining;
+      return remaining;
+    });
+
+    setUndoStackFigures((prevUndoStack) => [
+      ...prevUndoStack,
+      { type: 'replace', removedFigures: liveClusterFigures, addedFigures: [textFigure] },
+    ]);
+    setRedoStackFigures([]);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelPendingHandwriting();
+    };
+  }, [cancelPendingHandwriting]);
 
   const handleKeyDown = useCallback((event) => {
     const eventKey = (event.key || '').toLowerCase();
@@ -264,6 +363,7 @@ const Application = (settings) => {
 
           // REDO:
           if (shiftKey) {
+            cancelPendingHandwriting();
             if (redoStackFigures.length > 0) {
               const lastAction = redoStackFigures.at(-1);
               let newActiveFigures
@@ -276,6 +376,11 @@ const Application = (settings) => {
                 newActiveFigures = allFigures.filter(figure => !lastAction.figures.some(f => f.id === figure.id))
               }
 
+              if (lastAction.type === 'replace') {
+                const removedIds = new Set(lastAction.removedFigures.map(f => f.id));
+                newActiveFigures = [...allFigures.filter(figure => !removedIds.has(figure.id)), ...lastAction.addedFigures];
+              }
+
               setAllFigures(newActiveFigures);
               setUndoStackFigures(prevUndoStack => [...prevUndoStack, lastAction]);
               setRedoStackFigures(prevRedoStack => prevRedoStack.slice(0, -1));
@@ -285,6 +390,7 @@ const Application = (settings) => {
           }
 
           // UNDO:
+          cancelPendingHandwriting();
           if (undoStackFigures.length > 0) {
             const lastAction = undoStackFigures.at(-1);
             let newActiveFigures
@@ -295,6 +401,11 @@ const Application = (settings) => {
 
             if (lastAction.type === 'remove') {
               newActiveFigures = [...allFigures, ...lastAction.figures];
+            }
+
+            if (lastAction.type === 'replace') {
+              const addedIds = new Set(lastAction.addedFigures.map(f => f.id));
+              newActiveFigures = [...allFigures.filter(figure => !addedIds.has(figure.id)), ...lastAction.removedFigures];
             }
 
             setAllFigures(newActiveFigures);
@@ -361,11 +472,6 @@ const Application = (settings) => {
       case 'escape': {
         if (eventRepeat) break;
 
-        if (toolbarSlide !== 'main-slide') {
-          setToolbarSlide('main-slide');
-          break;
-        }
-
         if (activeFigureInfo) {
           setActiveFigureInfo(null);
           break;
@@ -404,113 +510,66 @@ const Application = (settings) => {
       }
     }
 
-    if (toolbarSlide === 'main-slide') {
-      switch (eventCode) {
-        case 'digit1': {
-          let nextBrush = toolbarLastActiveBrush;
+    switch (eventCode) {
+      case 'digit1': {
+        let nextBrush = toolbarLastActiveBrush;
 
-          if (activeTool === toolbarLastActiveBrush) {
-            const activeBrushIndex = brushList.indexOf(activeTool);
-            const nextBrushIndex = (activeBrushIndex + direction + brushList.length) % brushList.length;
+        if (activeTool === toolbarLastActiveBrush) {
+          const activeBrushIndex = brushList.indexOf(activeTool);
+          const nextBrushIndex = (activeBrushIndex + direction + brushList.length) % brushList.length;
 
-            nextBrush = brushList[nextBrushIndex];
-          }
-
-          handleChangeTool(nextBrush);
-          break;
+          nextBrush = brushList[nextBrushIndex];
         }
-        case 'digit2': {
-          let nextShape = toolbarLastActiveFigure;
 
-          if (activeTool === toolbarLastActiveFigure) {
-            const activeShapeIndex = shapeList.indexOf(activeTool);
-            const nextShapeIndex = (activeShapeIndex + direction + shapeList.length) % shapeList.length;
-
-            nextShape = shapeList[nextShapeIndex];
-          }
-
-          handleChangeTool(nextShape);
-          break;
-        }
-        case 'digit3': {
-          handleChangeTool('text');
-          break;
-        }
-        case 'digit4': {
-          handleChangeTool('highlighter');
-          break;
-        }
-        case 'digit5': {
-          handleChangeTool('laser');
-          break;
-        }
-        case 'digit6': {
-          handleChangeTool('eraser');
-          break;
-        }
-        case 'digit7': {
-          if (['eraser', 'laser'].includes(activeTool)) {
-            break;
-          }
-          const nextColorIndex = (activeColorIndex + direction + colorList.length) % colorList.length;
-
-          handleChangeColor(nextColorIndex);
-          break;
-        }
-        case 'digit8': {
-          const nextWidthIndex = Math.max(0, Math.min(widthList.length - 1, Math.round(activeWidthIndex + direction)));
-
-          handleChangeWidth(nextWidthIndex);
-          break;
-        }
-      }
-
-      return;
-    }
-
-    let digitIndex = null;
-    if (eventCode === 'digit1') digitIndex = 0;
-    if (eventCode === 'digit2') digitIndex = 1;
-    if (eventCode === 'digit3') digitIndex = 2;
-    if (eventCode === 'digit4') digitIndex = 3;
-    if (eventCode === 'digit5') digitIndex = 4;
-    if (eventCode === 'digit6') digitIndex = 5;
-    if (eventCode === 'digit7') digitIndex = 6;
-    if (eventCode === 'digit8') digitIndex = 7;
-    if (eventCode === 'digit9') digitIndex = 8;
-    if (digitIndex === null) return;
-
-    switch (toolbarSlide) {
-      case 'brush-slide': {
-        if (digitIndex < brushList.length) {
-          handleChangeTool(brushList[digitIndex]);
-          setToolbarSlide("main-slide");
-        }
+        handleChangeTool(nextBrush);
         break;
       }
+      case 'digit2': {
+        let nextShape = toolbarLastActiveFigure;
 
-      case 'tool-slide':
-        if (digitIndex < shapeList.length) {
-          handleChangeTool(shapeList[digitIndex]);
-          setToolbarSlide("main-slide");
-        }
-        break;
+        if (activeTool === toolbarLastActiveFigure) {
+          const activeShapeIndex = shapeList.indexOf(activeTool);
+          const nextShapeIndex = (activeShapeIndex + direction + shapeList.length) % shapeList.length;
 
-      case 'color-slide':
-        if (digitIndex < colorList.length) {
-          handleChangeColor(digitIndex);
-          setToolbarSlide("main-slide");
+          nextShape = shapeList[nextShapeIndex];
         }
-        break;
 
-      case 'width-slide':
-        if (digitIndex < widthList.length) {
-          handleChangeWidth(digitIndex);
-          setToolbarSlide("main-slide");
-        }
+        handleChangeTool(nextShape);
         break;
+      }
+      case 'digit3': {
+        handleChangeTool('text');
+        break;
+      }
+      case 'digit4': {
+        handleChangeTool('highlighter');
+        break;
+      }
+      case 'digit5': {
+        handleChangeTool('laser');
+        break;
+      }
+      case 'digit6': {
+        handleChangeTool('eraser');
+        break;
+      }
+      case 'digit7': {
+        if (['eraser', 'laser'].includes(activeTool)) {
+          break;
+        }
+        const nextColorIndex = (activeColorIndex + direction + colorList.length) % colorList.length;
+
+        handleChangeColor(nextColorIndex);
+        break;
+      }
+      case 'digit8': {
+        const nextWidthIndex = Math.max(0, Math.min(widthList.length - 1, Math.round(activeWidthIndex + direction)));
+
+        handleChangeWidth(nextWidthIndex);
+        break;
+      }
     }
-  }, [allFigures, undoStackFigures, redoStackFigures, clipboardFigure, isDrawing, activeFigureInfo, activeTool, activeColorIndex, activeWidthIndex, toolbarLastActiveBrush, toolbarLastActiveFigure, toolbarSlide, textEditorContainer, mouseCoordinates, mainColorIndex, secondaryColorIndex]);
+  }, [allFigures, undoStackFigures, redoStackFigures, clipboardFigure, isDrawing, activeFigureInfo, activeTool, activeColorIndex, activeWidthIndex, toolbarLastActiveBrush, toolbarLastActiveFigure, textEditorContainer, mouseCoordinates, mainColorIndex, secondaryColorIndex]);
 
   const handleKeyUp = useCallback((event) => {
     const eventKey = (event.key || '').toLowerCase();
@@ -585,9 +644,20 @@ const Application = (settings) => {
     };
   }, [handleKeyDown, handleKeyUp]);
 
+  const firstSyncLaunch = useRef(true);
   useEffect(() => {
-    setToolbarSlide('main-slide');
-  }, [activeTool, activeColorIndex, activeWidthIndex]);
+    if (firstSyncLaunch.current) {
+      firstSyncLaunch.current = false;
+      return;
+    }
+
+    window.electronAPI.invokeSyncToolbarState({
+      activeTool,
+      activeColorIndex,
+      activeWidthIndex,
+      showWhiteboard,
+    });
+  }, [activeTool, activeColorIndex, activeWidthIndex, showWhiteboard]);
 
   const firstLaunch = useRef(true);
   useEffect(() => {
@@ -603,16 +673,12 @@ const Application = (settings) => {
     const debouncedUpdateSettings = debounce(() => {
       invokeSetSettings({
         show_whiteboard: showWhiteboard,
-        show_tool_bar: showToolbar,
         tool_bar_active_tool: activeTool,
         tool_bar_active_color_index: activeColorIndex,
         tool_bar_active_weight_index: activeWidthIndex,
         tool_bar_default_brush: toolbarLastActiveBrush,
         tool_bar_default_figure: toolbarLastActiveFigure,
-        tool_bar_collapsed: toolbarCollapsed,
-        tool_bar_x: toolbarPosition.x,
-        tool_bar_y: toolbarPosition.y,
-        tool_bar_direction: toolbarDirection,
+        ai_handwriting_recognition: aiHandwriting,
       });
     }, 300);
 
@@ -621,7 +687,7 @@ const Application = (settings) => {
     return () => {
       debouncedUpdateSettings.cancel();
     };
-  }, [showWhiteboard, showToolbar, activeTool, activeColorIndex, activeWidthIndex, toolbarLastActiveBrush, toolbarLastActiveFigure, toolbarCollapsed, toolbarPosition]);
+  }, [showWhiteboard, activeTool, activeColorIndex, activeWidthIndex, toolbarLastActiveBrush, toolbarLastActiveFigure, aiHandwriting]);
 
   useEffect(() => {
     if (!activeFigureInfo) { return }
@@ -792,6 +858,12 @@ const Application = (settings) => {
       return
     }
 
+    if (toolName === 'eraser') {
+      cancelPendingHandwriting();
+    } else {
+      flushPendingHandwriting();
+    }
+
     setActiveFigureInfo(null);
     setActiveTool(toolName);
 
@@ -920,6 +992,34 @@ const Application = (settings) => {
   }
 
   const handleMouseDown = ({ x, y }) => {
+    // Handle any pending handwriting cluster before starting a new interaction
+    const pending = pendingHandwritingRef.current;
+    if (pending) {
+      const isPenDrawing = activeTool === 'pen' && aiHandwriting && colorList[activeColorIndex].name !== 'color_clear';
+      if (isPenDrawing && pending.colorIndex === activeColorIndex && pending.figureIds.length < 5) {
+        const maxDim = Math.max(pending.bbox.width, pending.bbox.height, 40);
+        const pad = Math.max(36, Math.min(80, maxDim * 0.65));
+        const isNearPending =
+          x >= pending.bbox.minX - pad &&
+          x <= pending.bbox.maxX + pad &&
+          y >= pending.bbox.minY - pad &&
+          y <= pending.bbox.maxY + pad;
+
+        if (isNearPending) {
+          if (pending.timerId) {
+            clearTimeout(pending.timerId);
+            pending.timerId = null;
+          }
+        } else {
+          flushPendingHandwriting();
+        }
+      } else if (activeTool === 'eraser') {
+        cancelPendingHandwriting();
+      } else {
+        flushPendingHandwriting();
+      }
+    }
+
     // Diactivate text editor
     if (textEditorContainer) {
       setTextEditorContainer({ ...textEditorContainer, isActive: false });
@@ -1208,7 +1308,45 @@ const Application = (settings) => {
         setUndoStackFigures(prevUndoStack => [...prevUndoStack, { type: 'add', figures: [currentFigure] }]);
         setRedoStackFigures([]);
 
-        setAllFigures([...allFigures]);
+        const updatedFigures = [...allFigures];
+        allFiguresRef.current = updatedFigures;
+        setAllFigures(updatedFigures);
+
+        if (AI_HANDWRITING_FEATURE_ENABLED && aiHandwriting && colorList[currentFigure.colorIndex].name !== 'color_clear') {
+          const strokeBBox = computeStrokesBBox([currentFigure.points]);
+          let cluster = pendingHandwritingRef.current;
+
+          if (cluster) {
+            const canMerge =
+              cluster.colorIndex === currentFigure.colorIndex &&
+              shouldMergeStrokeWithCluster(cluster.bbox, strokeBBox, cluster.figureIds.length);
+
+            if (canMerge) {
+              if (cluster.timerId) clearTimeout(cluster.timerId);
+              cluster.figureIds.push(currentFigure.id);
+              cluster.bbox = mergeBBoxes(cluster.bbox, strokeBBox);
+            } else {
+              flushPendingHandwriting();
+              cluster = null;
+            }
+          }
+
+          if (!cluster) {
+            cluster = {
+              figureIds: [currentFigure.id],
+              bbox: strokeBBox,
+              colorIndex: currentFigure.colorIndex,
+              widthIndex: currentFigure.widthIndex,
+              rainbowColorDeg: currentFigure.rainbowColorDeg,
+              timerId: null,
+            };
+            pendingHandwritingRef.current = cluster;
+          }
+
+          cluster.timerId = setTimeout(() => {
+            flushPendingHandwriting();
+          }, 650);
+        }
       }
 
       if (shapeList.includes(activeTool)) {
@@ -1264,19 +1402,6 @@ const Application = (settings) => {
     invokePointerMode();
   }
 
-  const handleEnablePointerMode = () => {
-    invokePointerMode();
-  };
-
-  const handleCloseToolBar = () => {
-    if (autoDelete) {
-      handleReset();
-    }
-    setTimeout(() => {
-      invokeCloseApp();
-    }, 50);
-  }
-
   const invokeOpenSettings = () => {
     console.log('Renderer -> Main: Invoke Open Settings');
 
@@ -1310,6 +1435,7 @@ const Application = (settings) => {
   const handleReset = useCallback(() => {
     console.log('Main -> Renderer: Handle Reset - Clearing all figures');
 
+    cancelPendingHandwriting();
     setIsDrawing(false);
     setActiveFigureInfo(null);
     setAllFigures([]);
@@ -1322,35 +1448,12 @@ const Application = (settings) => {
     setUndoStackFigures([]);
     setRedoStackFigures([]);
     setClipboardFigure(null);
-  }, [resetFadeTimer]);
-
-  const isInitialCollapsed = useRef(true);
-  useEffect(() => {
-    console.log('Collapse Effect Check:', { toolbarCollapsed, autoDelete });
-    if (isInitialCollapsed.current) {
-      console.log('Collapse Effect: Skipping initial run');
-      isInitialCollapsed.current = false;
-      return;
-    }
-
-    if (toolbarCollapsed && autoDelete) {
-      console.log('Collapse Effect: Triggering handleReset');
-      handleReset();
-    }
-  }, [toolbarCollapsed, handleReset, autoDelete]);
+  }, [resetFadeTimer, cancelPendingHandwriting]);
 
   const handleToggleToolbar = () => {
-    console.log('Main -> Renderer: Toggle Toolbar');
+    console.log('Renderer -> Main: Toggle Tray Toolset');
 
-    setShowToolbar((prevShowToolbar) => {
-      const nextShowToolbar = !prevShowToolbar;
-
-      if (!nextShowToolbar && autoDelete) {
-        handleReset();
-      }
-
-      return nextShowToolbar;
-    });
+    window.electronAPI.invokeToggleToolbar();
   };
 
   const handleToggleWhiteboard = () => {
@@ -1367,22 +1470,82 @@ const Application = (settings) => {
     setShowDrawingBorder(newSettings.show_drawing_border);
     setShowCuteCursor(newSettings.show_cute_cursor);
     setMainColorIndex(newSettings.swap_colors_indexes[0]);
+    setSecondaryColorIndex(newSettings.swap_colors_indexes[1]);
     setShowWhiteboardDots(newSettings.show_whiteboard_dots);
+    if (typeof newSettings.ai_handwriting_recognition === 'boolean') {
+      const nextEnabled = AI_HANDWRITING_FEATURE_ENABLED && newSettings.ai_handwriting_recognition;
+      setAiHandwriting(nextEnabled);
+      if (!nextEnabled) {
+        cancelPendingHandwriting();
+      }
+    }
     setAutoDelete(newSettings.auto_delete);
-    setToolbarDirection(newSettings.tool_bar_direction);
 
     console.log('New auto-delete setting received:', newSettings.auto_delete);
   };
 
-  const handleUpdateToolbarPosition = (_, newSettings) => {
-    console.log('Main -> Renderer: Update Toolbar Position');
+  const handleApplyToolbarState = useCallback((_, partialState) => {
+    if (!partialState) return;
 
-    setToolbarPosition({
-      x: newSettings.tool_bar_x,
-      y: newSettings.tool_bar_y,
-    });
-    setToolbarCollapsed(newSettings.tool_bar_collapsed);
-  };
+    if (typeof partialState.activeTool === 'string') {
+      const toolName = partialState.activeTool;
+      if (toolName === 'eraser') {
+        cancelPendingHandwriting();
+      } else {
+        flushPendingHandwriting();
+      }
+
+      setActiveFigureInfo(null);
+      setActiveTool(toolName);
+
+      if (brushList.includes(toolName)) {
+        setToolbarLastActiveBrush(toolName);
+      }
+
+      if (shapeList.includes(toolName)) {
+        setToolbarLastActiveFigure(toolName);
+      }
+    }
+
+    if (typeof partialState.activeColorIndex === 'number') {
+      const nextColorIndex = partialState.activeColorIndex;
+      const currentActiveFigure = activeFigureInfoRef.current;
+
+      if (currentActiveFigure) {
+        setAllFigures((prevFigures) =>
+          prevFigures.map((fig) =>
+            fig.id === currentActiveFigure.id ? { ...fig, colorIndex: nextColorIndex } : fig
+          )
+        );
+      }
+
+      setActiveColorIndex(nextColorIndex);
+    }
+
+    if (typeof partialState.activeWidthIndex === 'number') {
+      const nextWidthIndex = partialState.activeWidthIndex;
+      const currentActiveFigure = activeFigureInfoRef.current;
+
+      if (currentActiveFigure) {
+        setAllFigures((prevFigures) =>
+          prevFigures.map((fig) => {
+            if (fig.id !== currentActiveFigure.id) return fig;
+            if (fig.type === 'text') {
+              const [width, height] = calculateCanvasTextWidth(fig.text, nextWidthIndex);
+              return { ...fig, widthIndex: nextWidthIndex, width, height, scale: 1 };
+            }
+            return { ...fig, widthIndex: nextWidthIndex };
+          })
+        );
+      }
+
+      setActiveWidthIndex(nextWidthIndex);
+    }
+
+    if (typeof partialState.showWhiteboard === 'boolean') {
+      setShowWhiteboard(partialState.showWhiteboard);
+    }
+  }, [cancelPendingHandwriting, flushPendingHandwriting]);
 
   const handleShowNotification = (_, data) => {
     console.log('Main -> Renderer: Show Notification');
@@ -1526,33 +1689,6 @@ const Application = (settings) => {
         handleChangeTool={handleChangeTool}
         isShiftPressed={isShiftPressed}
       />
-
-      {
-        showToolbar &&
-          <ToolBar
-            position={toolbarPosition}
-            setPosition={setToolbarPosition}
-            toolbarSlide={toolbarSlide}
-            setToolbarSlide={setToolbarSlide}
-            isCollapsed={toolbarCollapsed}
-            setIsCollapsed={setToolbarCollapsed}
-            lastActiveBrush={toolbarLastActiveBrush}
-            lastActiveFigure={toolbarLastActiveFigure}
-            activeTool={activeTool}
-            activeColorIndex={activeColorIndex}
-            activeWidthIndex={activeWidthIndex}
-            handleCloseToolBar={handleCloseToolBar}
-            handleChangeColor={handleChangeColor}
-            handleChangeWidth={handleChangeWidth}
-            handleChangeTool={handleChangeTool}
-            handleClearDesk={handleReset}
-            handleEnablePointerMode={handleEnablePointerMode}
-            showWhiteboard={showWhiteboard}
-            handleToggleWhiteboard={handleToggleWhiteboard}
-            direction={toolbarDirection}
-            Icons={Icons}
-          />
-      }
     </div>
   );
 };

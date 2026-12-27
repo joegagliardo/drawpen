@@ -23,6 +23,8 @@ export const eraserAlpha = 0.5;
 export const palmMinContactLength = 35; // Min touch contact length to detect a palm/fist
 export const palmMinContactArea = 2000;
 
+export const AI_HANDWRITING_FEATURE_ENABLED = false;
+
 export const brushList = ['pen', 'fadepen'];
 export const shapeList = ['arrow', 'flat_arrow', 'rectangle', 'rectangle_filled', 'oval', 'oval_filled', 'line'];
 
