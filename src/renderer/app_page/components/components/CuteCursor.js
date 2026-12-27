@@ -7,6 +7,8 @@ const CuteCursor = ({
   activeColorIndex,
   activeWidthIndex,
   activeTool,
+  showIcon = true,
+  widthBadgeValue = null,
   Icons
 }) => {
   const renderIconByToolName = (toolName) => {
@@ -94,7 +96,10 @@ const CuteCursor = ({
           <stop stopColor="blue"   offset="90%" />
         </linearGradient>
       </svg>
-      { renderIconByToolName(activeTool) }
+      { showIcon && renderIconByToolName(activeTool) }
+      { widthBadgeValue !== null && (
+        <span className="cute-cursor__size-badge">{widthBadgeValue}</span>
+      ) }
     </div>
   );
 };

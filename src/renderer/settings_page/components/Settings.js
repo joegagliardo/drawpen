@@ -82,6 +82,8 @@ const Settings = (config) => {
   const [secondaryColor, setSecondaryColor] = useState(config.swap_colors_indexes[1]);
   const [customColors, setCustomColors]     = useState(config.custom_colors || {});
   const [drawingMonitor, setDrawingMonitor] = useState(config.drawing_monitor);
+  const [screenshotSavePath, setScreenshotSavePath] = useState(config.screenshot_save_path || '');
+  const defaultScreenshotSavePath = config.screenshot_save_path_default || '';
 
   const effectiveColors = getEffectiveColorList(customColors);
 
@@ -308,6 +310,18 @@ const Settings = (config) => {
 
     setDrawingMonitor(newMonitor);
     window.electronAPI.setDrawingMonitor(newMonitor);
+  }
+
+  const chooseScreenshotFolder = async () => {
+    const chosen = await window.electronAPI.chooseScreenshotSavePath();
+    if (chosen) {
+      setScreenshotSavePath(chosen);
+    }
+  }
+
+  const resetScreenshotFolder = async () => {
+    await window.electronAPI.resetScreenshotSavePath();
+    setScreenshotSavePath('');
   }
 
   return (
@@ -706,6 +720,29 @@ const Settings = (config) => {
                         <IoChevronDown className="icon" />
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                <div className="settings-item">
+                  <div className="settings-item-info">
+                    <div className="settings-item-title">Screenshot Save Folder</div>
+                    <div
+                      className="settings-item-description settings-item-path"
+                      title={screenshotSavePath || defaultScreenshotSavePath}
+                    >
+                      {screenshotSavePath || `${defaultScreenshotSavePath} (Default)`}
+                    </div>
+                  </div>
+
+                  <div className="settings-item-control">
+                    {screenshotSavePath && (
+                      <IoRefreshCircleOutline
+                        className="icon"
+                        title="Reset to Desktop"
+                        onClick={resetScreenshotFolder}
+                      />
+                    )}
+                    <button className="button" onClick={chooseScreenshotFolder}>Choose...</button>
                   </div>
                 </div>
 

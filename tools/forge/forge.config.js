@@ -1,10 +1,42 @@
 require('dotenv').config();
 
 const path = require('path');
+const fs = require('fs');
+const { execFileSync } = require('child_process');
 const packageJson = require('./../../package.json');
 const rootDir = process.cwd();
 
 const linuxIconPng = path.join(rootDir, 'assets/build/icon_512.png');
+
+function fixMacCreationDates(targetDir) {
+  if (process.platform !== 'darwin' || !fs.existsSync('/usr/bin/SetFile')) {
+    return;
+  }
+
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const setFileDate = `${pad(now.getMonth() + 1)}/${pad(now.getDate())}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+
+  const paths = [];
+  const walk = (dir) => {
+    paths.push(dir);
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else {
+        paths.push(fullPath);
+      }
+    }
+  };
+
+  walk(targetDir);
+
+  const chunkSize = 200;
+  for (let i = 0; i < paths.length; i += chunkSize) {
+    execFileSync('/usr/bin/SetFile', ['-P', '-d', setFileDate, '-m', setFileDate, ...paths.slice(i, i + chunkSize)]);
+  }
+}
 
 module.exports = {
   packagerConfig: {
@@ -151,6 +183,11 @@ module.exports = {
       }
     }
   ],
+  hooks: {
+    packageAfterExtract: async (_forgeConfig, extractPath) => {
+      fixMacCreationDates(extractPath);
+    },
+  },
   publishers: [
     {
       name: '@electron-forge/publisher-github',

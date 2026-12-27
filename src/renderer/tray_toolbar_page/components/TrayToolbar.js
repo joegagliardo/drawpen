@@ -169,9 +169,22 @@ const TrayToolbar = ({ initialState }) => {
         return;
       }
 
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      const isInputFocused = event.target && ['INPUT', 'TEXTAREA'].includes(event.target.tagName);
+      const ctrlOrMeta = event.metaKey || event.ctrlKey;
+      const isThicknessIncrease =
+        !isInputFocused && !event.altKey && (
+          (ctrlOrMeta && event.shiftKey && (event.code === 'Equal' || event.code === 'NumpadAdd' || event.key === '+' || event.key === '=')) ||
+          (!ctrlOrMeta && (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd'))
+        );
+      const isThicknessDecrease =
+        !isInputFocused && !event.altKey && (
+          (ctrlOrMeta && event.shiftKey && (event.code === 'Minus' || event.code === 'NumpadSubtract' || event.key === '-' || event.key === '_')) ||
+          (!ctrlOrMeta && (event.key === '-' || event.code === 'NumpadSubtract'))
+        );
+
+      if (isThicknessIncrease || isThicknessDecrease) {
         event.preventDefault();
-        const delta = event.key === 'ArrowUp' ? 1 : -1;
+        const delta = isThicknessIncrease ? 1 : -1;
         const currentSegment = Math.round(state.activeWidthIndex * ((WIDTH_SEGMENTS - 1) / 5));
         const nextSegment = Math.max(0, Math.min(WIDTH_SEGMENTS - 1, currentSegment + delta));
         const nextWidthIndex = (nextSegment / (WIDTH_SEGMENTS - 1)) * 5;

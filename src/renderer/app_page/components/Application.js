@@ -161,6 +161,28 @@ const Application = (settings) => {
   });
   const [toastInfo, setToastInfo] = useState(null);
   const [fadeOpacity, setFadeOpacity] = useState(1.0);
+  const [widthBadgeValue, setWidthBadgeValue] = useState(null);
+  const widthBadgeTimerRef = useRef(null);
+
+  const triggerWidthBadge = useCallback((nextWidthIndex) => {
+    const sizeNumber = Math.round(nextWidthIndex * 1.8) + 1;
+    setWidthBadgeValue(sizeNumber);
+    if (widthBadgeTimerRef.current) {
+      clearTimeout(widthBadgeTimerRef.current);
+    }
+    widthBadgeTimerRef.current = setTimeout(() => {
+      setWidthBadgeValue(null);
+      widthBadgeTimerRef.current = null;
+    }, 2000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (widthBadgeTimerRef.current) {
+        clearTimeout(widthBadgeTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeFigureInfoRef = useRef(activeFigureInfo);
   useEffect(() => {
@@ -332,14 +354,26 @@ const Application = (settings) => {
       return
     }
 
-    if (ctrlOrMeta && shiftKey && !event.altKey && (eventKey === 'arrowup' || eventKey === 'arrowdown')) {
+    const isThicknessIncrease =
+      !event.altKey && (
+        (ctrlOrMeta && shiftKey && (eventCode === 'equal' || eventCode === 'numpadadd' || event.key === '+' || event.key === '=')) ||
+        (!ctrlOrMeta && (event.key === '+' || event.key === '=' || eventCode === 'numpadadd'))
+      );
+    const isThicknessDecrease =
+      !event.altKey && (
+        (ctrlOrMeta && shiftKey && (eventCode === 'minus' || eventCode === 'numpadsubtract' || event.key === '-' || event.key === '_')) ||
+        (!ctrlOrMeta && (event.key === '-' || eventCode === 'numpadsubtract'))
+      );
+
+    if (isThicknessIncrease || isThicknessDecrease) {
       event.preventDefault();
       const WIDTH_SEGMENTS = 10;
       const currentSegment = Math.round(activeWidthIndex * ((WIDTH_SEGMENTS - 1) / 5));
-      const delta = eventKey === 'arrowup' ? 1 : -1;
+      const delta = isThicknessIncrease ? 1 : -1;
       const nextSegment = Math.max(0, Math.min(WIDTH_SEGMENTS - 1, currentSegment + delta));
       const nextWidthIndex = (nextSegment / (WIDTH_SEGMENTS - 1)) * 5;
       handleChangeWidth(nextWidthIndex);
+      triggerWidthBadge(nextWidthIndex);
       return
     }
 
@@ -579,6 +613,7 @@ const Application = (settings) => {
         const nextWidthIndex = Math.max(0, Math.min(widthList.length - 1, Math.round(activeWidthIndex + direction)));
 
         handleChangeWidth(nextWidthIndex);
+        triggerWidthBadge(nextWidthIndex);
         break;
       }
     }
@@ -1694,13 +1729,15 @@ const Application = (settings) => {
       }
 
       {
-        showCuteCursor &&
+        (showCuteCursor || widthBadgeValue !== null) &&
           <CuteCursor
             mouseCoordinates={mouseCoordinates}
             activeColorIndex={activeColorIndex}
             activeWidthIndex={activeWidthIndex}
             activeTool={activeTool}
             customColors={customColors}
+            showIcon={showCuteCursor}
+            widthBadgeValue={widthBadgeValue}
             Icons={Icons}
           />
       }

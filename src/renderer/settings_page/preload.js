@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setToolBarDirection: (value) => ipcRenderer.invoke('set_tool_bar_direction', value),
   setShowWhiteboardDots: (value) => ipcRenderer.invoke('set_show_whiteboard_dots', value),
   setAiHandwritingRecognition: (value) => ipcRenderer.invoke('set_ai_handwriting_recognition', value),
+  chooseScreenshotSavePath: () => ipcRenderer.invoke('choose_screenshot_save_path'),
+  resetScreenshotSavePath: () => ipcRenderer.invoke('reset_screenshot_save_path'),
 
   isMac: platform === 'darwin',
 });

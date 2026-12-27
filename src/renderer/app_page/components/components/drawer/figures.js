@@ -171,7 +171,11 @@ export const drawPen = (ctx, figure, fadeOpacity = 1) => {
     penColor = colorInfo.color + fadeAlpha(fadeOpacity);
   }
 
-  const path2DData = getPerfectPath2D(points, { size: widthInfo.pen_width });
+  const path2DData = getPerfectPath2D(points, {
+    size: widthInfo.pen_width,
+    simulatePressure: false,
+    thinning: 0.0,
+  });
 
   if (colorInfo.name === 'color_clear') {
     ctx.save();

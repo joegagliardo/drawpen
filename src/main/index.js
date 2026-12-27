@@ -184,6 +184,10 @@ const schema = {
     type: 'boolean',
     default: false
   },
+  screenshot_save_path: {
+    type: 'string',
+    default: ''
+  },
 };
 
 // rawLog('[STORE PATH]:', app.getPath('userData') + '/config.json');
@@ -429,7 +433,7 @@ function createMainWindow() {
 
   mainWindow.webContents.setVisualZoomLevelLimits(1, 1);
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    if ((input.control || input.meta) && ['+', '=', '-', '0', 'numadd', 'numsub'].includes(input.key.toLowerCase())) {
+    if ((input.control || input.meta) && !input.shift && ['+', '=', '-', '0', 'numadd', 'numsub'].includes(input.key.toLowerCase())) {
       event.preventDefault();
     }
   });
@@ -508,7 +512,7 @@ function createTrayToolbarWindow() {
 
   trayToolbarWindow.webContents.setVisualZoomLevelLimits(1, 1);
   trayToolbarWindow.webContents.on('before-input-event', (event, input) => {
-    if ((input.control || input.meta) && ['+', '=', '-', '0', 'numadd', 'numsub'].includes(input.key.toLowerCase())) {
+    if ((input.control || input.meta) && !input.shift && ['+', '=', '-', '0', 'numadd', 'numsub'].includes(input.key.toLowerCase())) {
       event.preventDefault();
     }
   });
@@ -1009,13 +1013,13 @@ ipcMain.handle('open_notification', (_event, info) => {
   if (info.action === 'open_screenshot') {
     enablePointerMode()
 
-    const desktop = app.getPath('desktop')
-    const filePath = path.join(desktop, info.data)
+    const saveDir = getScreenshotSaveDir()
+    const filePath = path.isAbsolute(info.data) ? info.data : path.join(saveDir, info.data)
 
     if (fs.existsSync(filePath)) {
       shell.showItemInFolder(filePath)
     } else {
-      shell.openPath(desktop)
+      shell.openPath(saveDir)
     }
 
     return null
@@ -1064,6 +1068,8 @@ ipcMain.handle('get_configuration', () => {
     show_whiteboard_dots: store.get('show_whiteboard_dots'),
     ai_handwriting_recognition: store.get('ai_handwriting_recognition'),
     auto_delete: store.get('auto_delete'),
+    screenshot_save_path: store.get('screenshot_save_path'),
+    screenshot_save_path_default: app.getPath('desktop'),
 
     key_binding_show_hide_app: normalizeAcceleratorForUI(store.get('key_binding_show_hide_app')),
     key_binding_show_hide_app_default: normalizeAcceleratorForUI(schema.key_binding_show_hide_app.default),
@@ -1248,6 +1254,35 @@ ipcMain.handle('set_drawing_monitor', (_event, value) => {
   store.set('drawing_monitor', value)
 
   return null
+});
+
+ipcMain.handle('choose_screenshot_save_path', async () => {
+  const parentWindow = (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isVisible())
+    ? settingsWindow
+    : undefined;
+
+  const dialogOptions = {
+    title: 'Choose Screenshot Save Folder',
+    defaultPath: getScreenshotSaveDir(),
+    properties: ['openDirectory', 'createDirectory'],
+  };
+
+  const result = parentWindow
+    ? await dialog.showOpenDialog(parentWindow, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+    return null;
+  }
+
+  const chosenPath = result.filePaths[0];
+  store.set('screenshot_save_path', chosenPath);
+  return chosenPath;
+});
+
+ipcMain.handle('reset_screenshot_save_path', () => {
+  store.set('screenshot_save_path', '');
+  return '';
 });
 
 ipcMain.handle('set_disable_toolbar_in_pointer_mode', (_event, value) => {
@@ -1534,6 +1569,14 @@ function screenshotFilename(withUniqSuffix = false) {
   return `DRWPN-${yyyy}${mm}${dd}-${code}${suffix}.png`;
 }
 
+function getScreenshotSaveDir() {
+  const configured = store.get('screenshot_save_path');
+  if (configured && typeof configured === 'string' && fs.existsSync(configured)) {
+    return configured;
+  }
+  return app.getPath('desktop');
+}
+
 async function makeScreenshot() {
   if (!drawingMode) {
     enableDrawMode()
@@ -1587,9 +1630,10 @@ async function makeScreenshot() {
       throw new Error('Could not capture the screen.')
     }
 
-    let savePath = path.join(app.getPath('desktop'), screenshotFilename());
+    const saveDir = getScreenshotSaveDir();
+    let savePath = path.join(saveDir, screenshotFilename());
     if (fs.existsSync(savePath)) {
-      savePath = path.join(app.getPath('desktop'), screenshotFilename(true));
+      savePath = path.join(saveDir, screenshotFilename(true));
     }
 
     await fs.promises.writeFile(savePath, image.toPNG());
@@ -1599,7 +1643,7 @@ async function makeScreenshot() {
       body: savePath,
       button_label: 'Open',
       button_action: 'open_screenshot',
-      button_data: path.basename(savePath),
+      button_data: savePath,
     });
   } catch (error) {
     sendNotification({

@@ -180,6 +180,13 @@ html, body {
                 .settings-item-description {
                   margin: 3px 0 0 0;
                   color: var(--gray-600);
+
+                  &.settings-item-path {
+                    max-width: 340px;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                  }
                 }
               }
 
