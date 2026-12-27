@@ -3,6 +3,9 @@ import './Settings.scss';
 import ShortcutRecorder from './ShortcutRecorder';
 import {
   colorList,
+  isCustomizableColor,
+  getEffectiveColorList,
+  getColorDisplayName,
   timeStep,
   laserTimeMin,
   laserTimeMax,
@@ -77,7 +80,10 @@ const Settings = (config) => {
 
   const [mainColor, setMainColor]           = useState(config.swap_colors_indexes[0]);
   const [secondaryColor, setSecondaryColor] = useState(config.swap_colors_indexes[1]);
+  const [customColors, setCustomColors]     = useState(config.custom_colors || {});
   const [drawingMonitor, setDrawingMonitor] = useState(config.drawing_monitor);
+
+  const effectiveColors = getEffectiveColorList(customColors);
 
   const [activeTab, setActiveTab] = useState('shortcuts');
 
@@ -268,6 +274,21 @@ const Settings = (config) => {
     window.electronAPI.setSwapColors([mainColor, nextColor]);
   }
 
+  const updateCustomColor = (colorName, hexColor) => {
+    const normalized = hexColor ? hexColor.toUpperCase() : null;
+    setCustomColors((prev) => {
+      const next = { ...prev };
+      if (!normalized) {
+        delete next[colorName];
+      } else {
+        next[colorName] = normalized;
+      }
+      return next;
+    });
+
+    window.electronAPI.setCustomColor(colorName, normalized);
+  }
+
   const selectDrawingMonitor = (event) => {
     const value = event.target.value;
     let newMonitor = {
@@ -388,7 +409,7 @@ const Settings = (config) => {
                   <div className="settings-item-info">
                     <div className="settings-item-title">Color Swap</div>
                     <div className="settings-item-description">
-                      Press {window.electronAPI.isMac ? 'Command+Shift+X' : 'Control+Shift+X'} to switch colors
+                      Press {window.electronAPI.isMac ? 'Command+Shift+C' : 'Control+Shift+C'} to switch colors
                     </div>
                   </div>
 
@@ -396,17 +417,19 @@ const Settings = (config) => {
                     <div className="color-swatches">
                       <div
                         onClick={nextMainColor}
-                        className={`color-plate ${colorList[mainColor].name}`}
+                        className={`color-plate ${effectiveColors[mainColor].name}`}
+                        style={isCustomizableColor(effectiveColors[mainColor]) ? { backgroundColor: effectiveColors[mainColor].color } : undefined}
                       ></div>
 
                       <HiSwitchHorizontal
                         className="icon icon--disabled"
-                        title={`Press ${window.electronAPI.isMac ? 'Command+Shift+X' : 'Control+Shift+X'} to switch colors`}
+                        title={`Press ${window.electronAPI.isMac ? 'Command+Shift+C' : 'Control+Shift+C'} to switch colors`}
                       />
 
                       <div
                         onClick={nextSecondaryColor}
-                        className={`color-plate ${colorList[secondaryColor].name}`}
+                        className={`color-plate ${effectiveColors[secondaryColor].name}`}
+                        style={isCustomizableColor(effectiveColors[secondaryColor]) ? { backgroundColor: effectiveColors[secondaryColor].color } : undefined}
                       ></div>
                     </div>
                   </div>
@@ -424,6 +447,32 @@ const Settings = (config) => {
 
             <div className="settings-content">
               <div className="settings-section">
+
+                <div className="settings-item">
+                  <div className="settings-item-info">
+                    <div className="settings-item-title">Color Palette</div>
+                    <div className="settings-item-description">Click any color to customize it</div>
+                  </div>
+
+                  <div className="settings-item-control">
+                    <div className="palette-customizer">
+                      {effectiveColors.filter(isCustomizableColor).map((colorItem) => (
+                        <label
+                          key={colorItem.name}
+                          className={`palette-swatch ${colorItem.name === 'color_white' ? 'palette-swatch--light' : ''}`}
+                          style={{ backgroundColor: colorItem.color }}
+                          title={`Customize ${getColorDisplayName(colorItem.name)} (${colorItem.color})`}
+                        >
+                          <input
+                            type="color"
+                            value={colorItem.color}
+                            onChange={(e) => updateCustomColor(colorItem.name, e.target.value)}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
                 <div className="settings-item">
                   <div className="settings-item-info">

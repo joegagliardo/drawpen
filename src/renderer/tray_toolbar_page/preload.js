@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   invokeGetState: () => ipcRenderer.invoke('get_tray_toolbar_state'),
   invokeSelectTool: (tool) => ipcRenderer.invoke('tray_select_tool', tool),
   invokeSelectColor: (colorIndex) => ipcRenderer.invoke('tray_select_color', colorIndex),
+  invokeSetCustomColor: (colorName, hexColor) => ipcRenderer.invoke('set_custom_color', colorName, hexColor),
   invokeSelectWidth: (widthIndex) => ipcRenderer.invoke('tray_select_width', widthIndex),
   invokeSetDrawMode: (enabled) => ipcRenderer.invoke('tray_set_draw_mode', enabled),
   invokeToggleWhiteboard: () => ipcRenderer.invoke('tray_toggle_whiteboard'),

@@ -1,4 +1,4 @@
-import { app, Tray, Menu, BrowserWindow, screen, globalShortcut, shell, ipcMain, nativeTheme, systemPreferences, desktopCapturer } from 'electron';
+import { app, Tray, Menu, BrowserWindow, screen, globalShortcut, shell, ipcMain, nativeTheme, systemPreferences, desktopCapturer, dialog } from 'electron';
 import { updateElectronApp } from 'update-electron-app';
 import Store from 'electron-store';
 import { randomUUID } from 'crypto';
@@ -21,8 +21,8 @@ const isWin = process.platform === 'win32'
 const KEY_SHOW_HIDE_APP = 'CmdOrCtrl+Shift+D'
 const KEY_SHOW_HIDE_TOOLBAR = 'CmdOrCtrl+Shift+T'
 const KEY_SHOW_HIDE_WHITEBOARD = 'CmdOrCtrl+Shift+W'
-const KEY_SWAP_COLORS = 'CmdOrCtrl+Shift+X'
-const KEY_CLEAR_DESK = 'CmdOrCtrl+K'
+const KEY_SWAP_COLORS = 'CmdOrCtrl+Shift+C'
+const KEY_CLEAR_DESK = 'CmdOrCtrl+Shift+K'
 const KEY_SETTINGS = 'CmdOrCtrl+,'
 const KEY_MAKE_SCREENSHOT = 'CmdOrCtrl+Shift+P'
 const KEY_Q = 'CmdOrCtrl+Q'
@@ -74,7 +74,7 @@ const schema = {
   },
   tool_bar_active_color_index: {
     type: 'number',
-    default: 1
+    default: 3
   },
   tool_bar_active_weight_index: {
     type: 'number',
@@ -131,7 +131,7 @@ const schema = {
     type: 'string',
     default: KEY_CLEAR_DESK
   },
-  shortcuts_migrated_v2: {
+  shortcuts_migrated_v3: {
     type: 'boolean',
     default: false
   },
@@ -149,7 +149,11 @@ const schema = {
   },
   swap_colors_indexes: {
     type: 'array',
-    default: [1, 2]
+    default: [3, 1]
+  },
+  custom_colors: {
+    type: 'object',
+    default: {}
   },
   starts_hidden: {
     type: 'boolean',
@@ -187,7 +191,7 @@ const store = new Store({
   schema
 });
 
-if (!store.get('shortcuts_migrated_v2')) {
+if (!store.get('shortcuts_migrated_v3')) {
   if (store.get('key_binding_show_hide_app') === 'CmdOrCtrl+Shift+A') {
     store.set('key_binding_show_hide_app', KEY_SHOW_HIDE_APP);
   }
@@ -197,7 +201,13 @@ if (!store.get('shortcuts_migrated_v2')) {
   if (store.get('key_binding_show_hide_whiteboard') === 'CmdOrCtrl+E') {
     store.set('key_binding_show_hide_whiteboard', KEY_SHOW_HIDE_WHITEBOARD);
   }
-  store.set('shortcuts_migrated_v2', true);
+  if (store.get('key_binding_swap_colors') === 'CmdOrCtrl+Shift+X') {
+    store.set('key_binding_swap_colors', KEY_SWAP_COLORS);
+  }
+  if (store.get('key_binding_clear_desk') === 'CmdOrCtrl+K') {
+    store.set('key_binding_clear_desk', KEY_CLEAR_DESK);
+  }
+  store.set('shortcuts_migrated_v3', true);
 }
 
 store.onDidChange('show_whiteboard', () => {
@@ -219,6 +229,7 @@ let aboutWindow
 let settingsWindow
 
 let isQuitting = false
+let isResetDialogOpen = false
 let startAsHidden = false
 let drawingMode = false
 let activeToolState = store.get('tool_bar_active_tool')
@@ -732,6 +743,7 @@ ipcMain.handle('get_settings', () => {
     tool_bar_default_figure: store.get('tool_bar_default_figure'),
     tool_bar_collapsed: store.get('tool_bar_collapsed'),
     swap_colors_indexes: store.get('swap_colors_indexes'),
+    custom_colors: store.get('custom_colors'),
     fade_disappear_after_ms: store.get('fade_disappear_after_ms'),
     fade_out_duration_time_ms: store.get('fade_out_duration_time_ms'),
     laser_time: store.get('laser_time'),
@@ -928,7 +940,34 @@ ipcMain.handle('tray_quit_app', () => {
 
 ipcMain.handle('tray_hide_popover', () => {
   hideTrayToolbar();
+  if (drawingMode && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+    mainWindow.focus();
+  }
   return null;
+});
+
+ipcMain.handle('set_custom_color', (_event, colorName, hexColor) => {
+  if (typeof colorName !== 'string') return null;
+
+  const current = store.get('custom_colors') || {};
+  const nextCustomColors = { ...current };
+
+  if (hexColor === null || hexColor === '') {
+    delete nextCustomColors[colorName];
+  } else if (typeof hexColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(hexColor)) {
+    nextCustomColors[colorName] = hexColor.toUpperCase();
+  } else {
+    return current;
+  }
+
+  store.set('custom_colors', nextCustomColors);
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('apply_toolbar_state', { customColors: nextCustomColors });
+  }
+
+  broadcastToolbarStateToTray();
+  return nextCustomColors;
 });
 
 ipcMain.handle('tray_resize_popover', (_event, size) => {
@@ -1010,6 +1049,7 @@ ipcMain.handle('get_configuration', () => {
     show_drawing_border: store.get('show_drawing_border'),
     show_cute_cursor: store.get('show_cute_cursor'),
     swap_colors_indexes: store.get('swap_colors_indexes'),
+    custom_colors: store.get('custom_colors'),
     fade_disappear_after_ms: store.get('fade_disappear_after_ms'),
     fade_out_duration_time_ms: store.get('fade_out_duration_time_ms'),
     laser_time: store.get('laser_time'),
@@ -1088,6 +1128,7 @@ ipcMain.handle('set_shortcut', (_event, key, value) => {
   }
 
   registerGlobalShortcuts();
+  broadcastToolbarStateToTray();
 
   mainWindow.reload()
 
@@ -1236,6 +1277,7 @@ function refreshSettingsInRenderer() {
     show_drawing_border: store.get('show_drawing_border'),
     show_cute_cursor: store.get('show_cute_cursor'),
     swap_colors_indexes: store.get('swap_colors_indexes'),
+    custom_colors: store.get('custom_colors'),
     show_whiteboard_dots: store.get('show_whiteboard_dots'),
     ai_handwriting_recognition: store.get('ai_handwriting_recognition'),
     auto_delete: store.get('auto_delete'),
@@ -1249,6 +1291,8 @@ function getTrayToolbarState() {
     activeColorIndex: store.get('tool_bar_active_color_index'),
     activeWidthIndex: store.get('tool_bar_active_weight_index'),
     showWhiteboard: store.get('show_whiteboard'),
+    customColors: store.get('custom_colors') || {},
+    keyBindingShowHideToolbar: normalizeAcceleratorForUI(store.get('key_binding_show_hide_toolbar')),
   };
 }
 
@@ -1380,8 +1424,33 @@ function toggleWhiteboard() {
   });
 }
 
-function resetApp() {
-  withThrottle(() => {
+async function resetApp() {
+  if (isResetDialogOpen) return;
+  isResetDialogOpen = true;
+
+  try {
+    const parentWindow = (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isVisible())
+      ? settingsWindow
+      : undefined;
+
+    const dialogOptions = {
+      type: 'warning',
+      buttons: ['Reset', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Reset DrawPen',
+      message: 'Reset all settings to defaults?',
+      detail: 'This will restore default shortcuts, custom colors, and all preferences to their original values.',
+    };
+
+    const { response } = parentWindow
+      ? await dialog.showMessageBox(parentWindow, dialogOptions)
+      : await dialog.showMessageBox(dialogOptions);
+
+    if (response !== 0) {
+      return;
+    }
+
     rawLog('Resetting app to original settings...')
 
     unRegisterGlobalShortcuts()
@@ -1393,6 +1462,7 @@ function resetApp() {
     if (preservedUserId) {
       store.set('user_id', preservedUserId)
     }
+    store.set('shortcuts_migrated_v3', true)
 
     activeToolState = store.get('tool_bar_active_tool')
 
@@ -1416,7 +1486,9 @@ function resetApp() {
     }
 
     broadcastToolbarStateToTray()
-  })
+  } finally {
+    isResetDialogOpen = false;
+  }
 }
 
 function resetScreen() {

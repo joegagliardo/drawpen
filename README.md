@@ -60,11 +60,11 @@ On some Linux setups running **Wayland** (e.g. [Fedora KDE Plasma](https://githu
 | Activate Laser                          | <kbd>5</kbd> | |
 | Activate Eraser                         | <kbd>6</kbd> | |
 | Switch Color                            | <kbd>7</kbd> | |
-| Switch Thickness (Width)                | <kbd>8</kbd> | |
+| Switch Thickness (Width)                | <kbd>8</kbd> / <kbd>CMD/CTRL + SHIFT + UP/DOWN</kbd> | |
 | Show/Hide Toolset                       | <kbd>CMD/CTRL + SHIFT + T</kbd> | |
 | Show/Hide Whiteboard                    | <kbd>CMD/CTRL + SHIFT + W</kbd> | |
-| Swap Colors                             | <kbd>CMD/CTRL + SHIFT + X</kbd> | |
-| Clear Desk                              | <kbd>CMD/CTRL + K</kbd> | |
+| Swap Colors                             | <kbd>CMD/CTRL + SHIFT + C</kbd> | |
+| Clear Desk                              | <kbd>CMD/CTRL + SHIFT + K</kbd> | |
 | Settings Page                           | <kbd>CMD/CTRL + ,</kbd> | |
 | Reset to original                       | | Resets all app settings <br /> (keys, colors, toolbar position, etc.)  |
 

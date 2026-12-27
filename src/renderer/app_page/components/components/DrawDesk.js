@@ -43,6 +43,7 @@ const DrawDesk = ({
   activeTool,
   handleChangeTool,
   isShiftPressed,
+  customColors,
 }) => {
 
   const canvasRef = useRef(null);
@@ -82,7 +83,7 @@ const DrawDesk = ({
 
   useEffect(() => {
     draw(allFigures, allFadeFigures, allLaserFigures, allEraserFigures, activeFigureInfo, fadeOpacity, offscreenCanvasRef.current);
-  }, [allFigures, allFadeFigures, allLaserFigures, allEraserFigures, activeFigureInfo, fadeOpacity, isShiftPressed]);
+  }, [allFigures, allFadeFigures, allLaserFigures, allEraserFigures, activeFigureInfo, fadeOpacity, isShiftPressed, customColors]);
 
   const draw = (allFigures, allFadeFigures, allLaserFigures, allEraserFigures, activeFigureInfo, fadeOpacity, offscreenCanvas) => {
     const ctx = canvasRef.current.getContext('2d');

@@ -14,7 +14,7 @@
   --color-picker-blue:    #3150B4;
   --color-picker-red:     #E03131;
   --color-picker-green:   #2F9E44;
-  --color-picker-orange:  #F08C00;
+  --color-picker-orange:  #FF6B00;
   --color-picker-purple:  #6741D9;
   --color-picker-magenta: #FF69B4;
   --color-picker-yellow:  #FFD43B;
@@ -234,6 +234,39 @@ button {
 }
 
 /* Color Grid */
+.tray-color-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-edit-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--popover-muted);
+  background: var(--popover-surface);
+  transition: background-color 0.12s ease, color 0.12s ease;
+
+  svg {
+    width: 10px;
+    height: 10px;
+  }
+
+  &:hover {
+    background: var(--popover-surface-hover);
+    color: var(--popover-text);
+  }
+
+  &.active {
+    background: var(--popover-accent);
+    color: var(--popover-accent-text);
+  }
+}
+
 .tray-colors-grid {
   display: grid;
   grid-template-columns: repeat(11, 1fr);
@@ -287,6 +320,144 @@ button {
         height: 2px;
         background-color: #E03131;
         transform: translate(-50%, -50%) rotate(45deg);
+      }
+    }
+  }
+}
+
+/* Inline Color Customizer */
+.tray-color-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: var(--popover-surface);
+  border-radius: 8px;
+
+  .color-editor__sv {
+    position: relative;
+    width: 100%;
+    height: 104px;
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: crosshair;
+    touch-action: none;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  .color-editor__sv-white {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, #FFFFFF, rgba(255, 255, 255, 0));
+    pointer-events: none;
+  }
+
+  .color-editor__sv-black {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, #000000, rgba(0, 0, 0, 0));
+    pointer-events: none;
+  }
+
+  .color-editor__sv-thumb {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .color-editor__hue {
+    position: relative;
+    width: 100%;
+    height: 12px;
+    border-radius: 6px;
+    cursor: ew-resize;
+    touch-action: none;
+    background: linear-gradient(
+      to right,
+      #FF0000 0%,
+      #FFFF00 17%,
+      #00FF00 33%,
+      #00FFFF 50%,
+      #0000FF 67%,
+      #FF00FF 83%,
+      #FF0000 100%
+    );
+    border: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  .color-editor__hue-thumb {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .color-editor__controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .color-editor__preview {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 0, 0, 0.22);
+    flex-shrink: 0;
+  }
+
+  .color-editor__hex {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid rgba(0, 0, 0, 0.16);
+    border-radius: 5px;
+    background: #FFFFFF;
+    color: var(--popover-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    font-weight: 500;
+    user-select: text;
+
+    &:focus {
+      outline: none;
+      border-color: var(--popover-accent);
+    }
+  }
+
+  .color-editor__btn {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    background: #FFFFFF;
+    color: var(--popover-text);
+    border: 1px solid rgba(0, 0, 0, 0.14);
+
+    &:hover {
+      background: var(--popover-surface-hover);
+    }
+
+    &--done {
+      background: var(--popover-accent);
+      color: var(--popover-accent-text);
+      border-color: var(--popover-accent);
+
+      &:hover {
+        opacity: 0.9;
+        background: var(--popover-accent);
       }
     }
   }

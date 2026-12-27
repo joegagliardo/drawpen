@@ -48,6 +48,7 @@ import {
   brushList,
   shapeList,
   colorList,
+  applyCustomColors,
   widthList,
   minObjectDistance,
   pastCooldownMs,
@@ -153,6 +154,11 @@ const Application = (settings) => {
   const [autoDelete, setAutoDelete] = useState(settings.auto_delete);
   const [mainColorIndex, setMainColorIndex] = useState(initialMainColorIndex);
   const [secondaryColorIndex, setSecondaryColorIndex] = useState(initialSecondaryColorIndex);
+  const [customColors, setCustomColors] = useState(() => {
+    const initial = settings.custom_colors || {};
+    applyCustomColors(initial);
+    return initial;
+  });
   const [toastInfo, setToastInfo] = useState(null);
   const [fadeOpacity, setFadeOpacity] = useState(1.0);
 
@@ -323,6 +329,17 @@ const Application = (settings) => {
     if (eventMatches(event, key_binding_make_screenshot)) {
       event.preventDefault();
       invokeMakeScreenshot();
+      return
+    }
+
+    if (ctrlOrMeta && shiftKey && !event.altKey && (eventKey === 'arrowup' || eventKey === 'arrowdown')) {
+      event.preventDefault();
+      const WIDTH_SEGMENTS = 10;
+      const currentSegment = Math.round(activeWidthIndex * ((WIDTH_SEGMENTS - 1) / 5));
+      const delta = eventKey === 'arrowup' ? 1 : -1;
+      const nextSegment = Math.max(0, Math.min(WIDTH_SEGMENTS - 1, currentSegment + delta));
+      const nextWidthIndex = (nextSegment / (WIDTH_SEGMENTS - 1)) * 5;
+      handleChangeWidth(nextWidthIndex);
       return
     }
 
@@ -619,7 +636,9 @@ const Application = (settings) => {
     const accelOptions = parseAccelerator(shortcut);
     if (!accelOptions) return false;
 
-    const pressedKey = eventCode.startsWith('DIGIT') ? eventCode : eventKey;
+    const pressedKey = eventCode.startsWith('KEY')
+      ? eventCode.slice(3)
+      : (eventCode.startsWith('DIGIT') ? eventCode : eventKey);
 
     return (
       (accelOptions.mainKey === pressedKey) &&
@@ -1475,6 +1494,10 @@ const Application = (settings) => {
     setShowCuteCursor(newSettings.show_cute_cursor);
     setMainColorIndex(newSettings.swap_colors_indexes[0]);
     setSecondaryColorIndex(newSettings.swap_colors_indexes[1]);
+    if (newSettings.custom_colors) {
+      applyCustomColors(newSettings.custom_colors);
+      setCustomColors(newSettings.custom_colors);
+    }
     setShowWhiteboardDots(newSettings.show_whiteboard_dots);
     if (typeof newSettings.ai_handwriting_recognition === 'boolean') {
       const nextEnabled = AI_HANDWRITING_FEATURE_ENABLED && newSettings.ai_handwriting_recognition;
@@ -1548,6 +1571,11 @@ const Application = (settings) => {
 
     if (typeof partialState.showWhiteboard === 'boolean') {
       setShowWhiteboard(partialState.showWhiteboard);
+    }
+
+    if (partialState.customColors && typeof partialState.customColors === 'object') {
+      applyCustomColors(partialState.customColors);
+      setCustomColors(partialState.customColors);
     }
   }, [cancelPendingHandwriting, flushPendingHandwriting]);
 
@@ -1672,6 +1700,7 @@ const Application = (settings) => {
             activeColorIndex={activeColorIndex}
             activeWidthIndex={activeWidthIndex}
             activeTool={activeTool}
+            customColors={customColors}
             Icons={Icons}
           />
       }
@@ -1692,6 +1721,7 @@ const Application = (settings) => {
         activeTool={activeTool}
         handleChangeTool={handleChangeTool}
         isShiftPressed={isShiftPressed}
+        customColors={customColors}
       />
     </div>
   );

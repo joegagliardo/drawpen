@@ -627,7 +627,7 @@ const drawRectangleFilledSkeleton = (ctx, pointA, pointB, color, width, isShiftP
 }
 
 export const getLaserColors = (colorIndex, rainbowColorDeg = 0) => {
-  const colorInfo = colorList[colorIndex] || colorList[1];
+  const colorInfo = colorList[colorIndex] || colorList[3];
 
   if (colorInfo.name === 'color_rainbow') {
     const color = hslColor(rainbowColorDeg);

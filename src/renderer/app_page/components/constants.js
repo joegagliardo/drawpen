@@ -35,19 +35,60 @@ export const dotBorderColor = '#6CC3E2';
 export const dotHoverColor = dotBorderColor + '99';
 export const dotTextMargin = 5;
 
-export const colorList = [
-  { color: '#000000', name: 'color_rainbow' },
-  { color: '#E05252', name: 'color_red' },
-  { color: '#FF69B4', name: 'color_magenta' },
-  { color: '#E0A552', name: 'color_orange' },
-  { color: '#FFEE00', name: 'color_yellow' },
-  { color: '#52E06C', name: 'color_green' },
-  { color: '#4169E1', name: 'color_blue' },
-  { color: '#A552E0', name: 'color_purple' },
+export const defaultColorList = [
   { color: '#1E1E1E', name: 'color_black' },
+  { color: '#4169E1', name: 'color_blue' },
+  { color: '#52E06C', name: 'color_green' },
+  { color: '#E05252', name: 'color_red' },
+  { color: '#A552E0', name: 'color_purple' },
+  { color: '#FFEE00', name: 'color_yellow' },
+  { color: '#FF6B00', name: 'color_orange' },
+  { color: '#FF69B4', name: 'color_magenta' },
   { color: '#FFFFFF', name: 'color_white' },
+  { color: '#000000', name: 'color_rainbow' },
   { color: 'transparent', name: 'color_clear' },
 ];
+
+export const colorList = defaultColorList.map((item) => ({ ...item }));
+
+export const isCustomizableColor = (colorItem) => (
+  !!colorItem && !['color_rainbow', 'color_clear'].includes(colorItem.name)
+);
+
+export const getEffectiveColorList = (customColors = {}) => (
+  defaultColorList.map((item) => {
+    const customHex = customColors && customColors[item.name];
+    if (isCustomizableColor(item) && typeof customHex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(customHex)) {
+      return { ...item, color: customHex.toUpperCase() };
+    }
+    return { ...item };
+  })
+);
+
+export const applyCustomColors = (customColors = {}) => {
+  const effective = getEffectiveColorList(customColors);
+  effective.forEach((item, index) => {
+    colorList[index].color = item.color;
+  });
+  return colorList;
+};
+
+export const getColorDisplayName = (name) => {
+  const map = {
+    color_black: 'Black',
+    color_blue: 'Blue',
+    color_green: 'Green',
+    color_red: 'Red',
+    color_purple: 'Purple',
+    color_yellow: 'Yellow',
+    color_orange: 'Orange',
+    color_magenta: 'Pink',
+    color_white: 'White',
+    color_rainbow: 'Rainbow',
+    color_clear: 'Clear',
+  };
+  return map[name] || name;
+};
 
 // - font_y_offset_compensation: Hack to make HTML similar to Canvas
 //   Data taken from Retina display
